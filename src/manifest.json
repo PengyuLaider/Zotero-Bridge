@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "name": "文库桥 · Zotero Bridge",
+  "version": "0.2.0",
+  "icons": {"48": "icon-48.png", "96": "icon-96.png", "128": "icon.svg"},
+  "homepage_url": "https://github.com/PengyuLaider/Zotero-Bridge",
+  "description": "通过 Zotero 个人文库与 WebDAV 分发已签名的桌面插件清单，保留本机的下载策略。",
+  "author": "PengyuLaider",
+  "applications": {
+    "zotero": {
+      "id": "zotero-bridge@local.invalid",
+      "strict_min_version": "10.0",
+      "strict_max_version": "10.0.*"
+    }
+  }
+}
