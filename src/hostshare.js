@@ -79,7 +79,7 @@ async function readOrCreateHostPassword(create = false) {
 }
 
 function copyTextToClipboard(text) {
-  const helper = Components.classes["@mozilla.org/widget/clipboardhelper;1"]
+  const helper = Components?.classes?.["@mozilla.org/widget/clipboardhelper;1"]
     ?.getService(Components.interfaces.nsIClipboardHelper);
   check(helper, "当前环境不支持剪贴板写入");
   helper.copyString(String(text));

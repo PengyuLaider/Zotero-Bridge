@@ -1,10 +1,10 @@
 {
   "manifest_version": 2,
   "name": "文库桥 · Zotero Bridge",
-  "version": "0.5.0",
+  "version": "1.0.0",
   "icons": {"48": "icon-48.png", "96": "icon-96.png", "128": "icon.svg"},
   "homepage_url": "https://github.com/PengyuLaider/Zotero-Bridge",
-  "description": "Mac 主主机一键全端共享桥：内置零空间 WebDAV + Tailscale HTTPS、一键同步桌面插件、原文 PDF 与 AI4Paper 双语/汉英译文到 Windows/iPad/iPhone/Android。",
+  "description": "Mac 主主机驱动的全终端 Zotero 中枢：零空间 WebDAV + Tailscale HTTPS、APFS 零空间入库、AI4Paper 双语/汉英译文护航、断链智能找回、离线扫码配对与 10 款插件偏好同步。",
   "author": "PengyuLaider",
   "applications": {
     "zotero": {

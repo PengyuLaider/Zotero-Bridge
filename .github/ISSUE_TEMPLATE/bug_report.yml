@@ -1,0 +1,22 @@
+name: Bug 反馈
+description: 反馈安装、同步、外链转入库或 WebDAV 连通异常
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前可先在 Zotero 文库桥面板点击 **「复制健康报告」**（已自动脱敏，不含密码/账号/本机路径）直接粘贴到下方。
+  - type: textarea
+    id: health-report
+    attributes:
+      label: 脱敏同步健康报告
+      placeholder: 粘贴「复制健康报告」输出的 Markdown 内容
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题现象与复现步骤
+      placeholder: 请描述你执行的操作以及面板提示的报错信息
+    validations:
+      required: true

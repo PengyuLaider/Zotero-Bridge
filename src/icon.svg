@@ -1,13 +1,50 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0.85" y2="1">
-      <stop stop-color="#127e78"/><stop offset="1" stop-color="#07383e"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d6e66"/>
+      <stop offset="55%" stop-color="#074044"/>
+      <stop offset="100%" stop-color="#042226"/>
     </linearGradient>
+    <linearGradient id="arch" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#99f6e4"/>
+      <stop offset="50%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#5eead4"/>
+    </linearGradient>
+    <linearGradient id="pageL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#ccfbf1"/>
+    </linearGradient>
+    <linearGradient id="pageR" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#99f6e4"/>
+      <stop offset="100%" stop-color="#2dd4bf"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="22%" r="45%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="128" height="128" rx="31" fill="url(#bg)"/>
-  <circle cx="64" cy="30" r="11" fill="#ffbb65"/>
-  <path d="M17 35 Q41 35 60 54 V77 Q42 60 17 60Z" fill="#fffff7"/>
-  <path d="M111 35 Q87 35 68 54 V77 Q86 60 111 60Z" fill="#8beadd"/>
-  <path d="M17 68 Q45 68 60 89 V106 Q42 88 17 88Z" fill="#9ce6d9"/>
-  <path d="M111 68 Q83 68 68 89 V106 Q86 88 111 88Z" fill="#fffdf6"/>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <rect width="128" height="128" rx="30" fill="url(#glow)"/>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="none" stroke="#5eead4" stroke-opacity="0.22" stroke-width="1.5"/>
+
+  <!-- Luminous sync bridge arch -->
+  <path d="M22 52 Q64 12 106 52" fill="none" stroke="url(#arch)" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M32 58 Q64 28 96 58" fill="none" stroke="#5eead4" stroke-opacity="0.55" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Center beacon node (Mac Host) -->
+  <circle cx="64" cy="27" r="7.5" fill="#fbbf24"/>
+  <circle cx="64" cy="27" r="12" fill="#fbbf24" fill-opacity="0.22"/>
+
+  <!-- Left & Right synced endpoint nodes -->
+  <circle cx="23" cy="52" r="4.5" fill="#ffffff"/>
+  <circle cx="105" cy="52" r="4.5" fill="#5eead4"/>
+
+  <!-- Open scholarly book pages -->
+  <path d="M20 62 C38 60 52 67 61 78 V104 C50 93 36 88 20 90 Z" fill="url(#pageL)"/>
+  <path d="M108 62 C90 60 76 67 67 78 V104 C78 93 92 88 108 90 Z" fill="url(#pageR)"/>
+  <!-- Subtle page fold lines -->
+  <path d="M28 73 C40 72 49 76 55 82" fill="none" stroke="#0d6e66" stroke-opacity="0.35" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M28 81 C39 80 48 84 55 90" fill="none" stroke="#0d6e66" stroke-opacity="0.25" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M100 73 C88 72 79 76 73 82" fill="none" stroke="#042226" stroke-opacity="0.32" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M100 81 C89 80 80 84 73 90" fill="none" stroke="#042226" stroke-opacity="0.22" stroke-width="2.5" stroke-linecap="round"/>
 </svg>

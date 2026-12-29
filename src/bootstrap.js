@@ -10,7 +10,7 @@ function addonManager() {
 const AM = addonManager();
 const hostVersion = () => String(Zotero.version || Services.appinfo?.version || "");
 const majorVersion = () => parseInt(hostVersion(),10);
-let bridgeVersion = "0.5.0";
+let bridgeVersion = "1.0.0";
 const SELF = "zotero-bridge@local.invalid";
 const NUT = "register02@cn.nutstore.net";
 const official = {
@@ -46,6 +46,11 @@ allow("ai4paper-v2@cpc.dev","extensions.zotero.ai4paper.","pdfDialogMode",v=>typ
 allow("zoterostyle@polygon.org","extensions.zotero.zoterostyle.","function.canvas.enable function.marginAnnotation.enable function.verticalTabManager.enable tabManager.selectCloseUI function.dateAddedColumn.enable function.dateModifiedColumn.enable");
 allow("zoterotag@euclpts.com","extensions.actionsTags.","showPopup rulesSortColumnAscending");
 allow("better-bibtex@iris-advies.com","extensions.zotero.translators.better-bibtex.","asciiBibTeX asciiBibLaTeX citekeyFold");
+allow("zoteroattanger@polygon.org","extensions.zotero.zoteroattanger.","autoRemoveEmptyFolder moveWithoutDeleting deleteSourceAfterImport");
+allow("zoteroattanger@polygon.org","extensions.zotero.zoteroattanger.","workMode",v=>v==="stored"||v==="linked");
+allow("zoteroreference@polygon.org","extensions.zotero.zoteroreference.","enable showInReader");
+allow("zoterogpt@muisedestiny.github.io","extensions.zotero.zoterogpt.","autoShow");
+allow("zotero-linter@northword.cn","extensions.zotero.linter.","autoCheck titleCase");
 const validID = id => typeof id === "string" && id !== SELF && /^(?:[\w.+-]+@[\w.-]+|\{[a-fA-F0-9-]{36}\})$/.test(id);
 const safe = s => String(s).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ").slice(0,100);
 function check(ok,msg) { if (!ok) throw new Error(msg); }
@@ -417,6 +422,9 @@ async function run(action,inline=false,onProgress=null) {
     else if (action==="host-https") result=await enableTailscaleHTTPS();
     else if (action==="copy-win-token") result=await copyHostConnectToken();
     else if (action==="copy-mobile") result=await copyMobileConfigSummary();
+    else if (action==="recover-missing") result=(await recoverMissingLinks(onProgress)).summary;
+    else if (action==="backup-db") result=await backupZoteroSnapshot();
+    else if (action==="export-report") result=await exportSanitizedHealthReport();
     else if (action==="connect-host") {
       const code={value:""};
       if (!Services.prompt.prompt(Zotero.getMainWindow(),TITLE,
@@ -483,6 +491,7 @@ function attach(win) {
   for (const [action,label] of [
     ["status","状态与配对码"],["test","本机自检（不上传）"],["verify-dav","深度验证 WebDAV 连接"],
     ...(isMacOS()?[["host-start","一键启动 Mac 主主机 WebDAV"],["host-https","一键开启 Tailscale HTTPS"]]:[["connect-host","一键接入 Mac 主主机…"]]),
+    ["backup-db","一键快照备份文库数据库"],["export-report","复制脱敏同步健康报告"],
     ["nut","检测并安装坚果云插件…"],
     ["send","设为发布端 · Mac 全量下载…"],["get","配对接收端 · Windows 按需下载…"],
     ["now","立即检查插件同步"],["sync-now","触发 Zotero 文库与附件同步"],

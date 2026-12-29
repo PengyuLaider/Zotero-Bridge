@@ -133,11 +133,12 @@ const Zotero={
 const b=vm.runInNewContext(
   fs.readFileSync(path.join(root,"src/bootstrap.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/settings.js"),"utf8")+
+  "\n"+fs.readFileSync(path.join(root,"src/qrcode.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/library.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/hostshare.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/panel.js"),"utf8")+
-  "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge,intervalMinutes,updateSelection,inspectPlan,exclusions,classifyAttachment,auditLibrary,convertLinkedToStored,verifyWebDAVConnection,fixAttangerWorkMode,pruneOldPackages,formatSize,encodeHostConnectToken,decodeHostConnectToken,applyHostConnectToken,buildLaunchAgentPlist})",
-  {ChromeUtils:{importESModule:()=>({AddonManager:AM})},Zotero,Services,PathUtils:{join:path.join,parent:path.dirname,tempDir:"tmp"},
+  "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge,intervalMinutes,updateSelection,inspectPlan,exclusions,classifyAttachment,auditLibrary,convertLinkedToStored,verifyWebDAVConnection,fixAttangerWorkMode,pruneOldPackages,formatSize,encodeHostConnectToken,decodeHostConnectToken,applyHostConnectToken,buildLaunchAgentPlist,generateQRMatrix,buildQRCodeSVGString,normalizeMatchStem,exportSanitizedHealthReport})",
+  {ChromeUtils:{importESModule:()=>({AddonManager:AM})},Zotero,Services,PathUtils:{join:path.join,parent:path.dirname,filename:path.basename,tempDir:"tmp"},
     Components:{interfaces:{}},IOUtils,crypto,TextEncoder,TextDecoder,atob,btoa,Uint8Array,
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},fetch:async()=>{net=true;throw Error("Unexpected fetch")}});
 
@@ -304,6 +305,15 @@ async function testLibraryAndAI4Paper() {
   assert.equal(prefs.get("sync.storage.scheme"),"http");
   assert.equal(prefs.get("sync.storage.url"),"100.1.2.3:8765");
   assert.equal(savedWebDAVPass,"p@ss456");
+
+  // 9. Offline SVG QR code & stem normalization & sanitized health report
+  const mat=b.generateQRMatrix("https://macbook-pro.tail73bf11.ts.net");
+  assert(mat && mat.length>=25,"QR matrix generation failed");
+  const svg=b.buildQRCodeSVGString("https://macbook-pro.tail73bf11.ts.net",120);
+  assert(svg.startsWith("<svg") && svg.includes("<path d=\"M"),"QR SVG output invalid");
+  assert.equal(b.normalizeMatchStem("AI4Paper 双语全文 - Tang 等 - 2025 - Framework.pdf"),"tang等2025framework");
+  const rep=await b.exportSanitizedHealthReport();
+  assert(rep.includes("同步健康报告") && !rep.includes("p@ss456"));
 }
 
 async function main() {
@@ -438,6 +448,6 @@ async function main() {
   assert.equal(prefs.get(b.MODE),"on-sync");
   b.shutdown();
   assert.equal(net,false);
-  console.log("PASS: v0.5.0 plugin sync, AI4Paper & library audit, safe conversion, one-click host share, quick-connect, WebDAV probe and UI panel");
+  console.log("PASS: v1.0.0 full suite (plugin sync, AI4Paper & APFS library sync, QR code, host share, quick-connect, backup, health report and UI)");
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

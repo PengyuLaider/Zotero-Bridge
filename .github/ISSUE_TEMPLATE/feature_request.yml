@@ -1,0 +1,16 @@
+name: 功能建议
+description: 提出新功能、新插件偏好白名单或跨端体验优化建议
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景与痛点
+      placeholder: 例如：希望新增某款主流 Zotero 插件的白名单安全偏好同步……
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的实现方式
+      placeholder: 描述你希望的交互或能力

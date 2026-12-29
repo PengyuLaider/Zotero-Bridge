@@ -61,6 +61,10 @@ input{width:170px;font-size:13px;min-width:0}
 .card h4{margin:0 0 6px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
 .card p{margin:3px 0;font-size:12px;color:var(--sub)}
 .card code{font:12px ui-monospace,monospace;color:var(--accent);word-break:break-all}
+.qr-box{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+.qr-img{width:118px;height:118px;border-radius:8px;background:#fff;padding:4px;flex-shrink:0}
+.qr-meta{flex:1;min-width:180px;font-size:12px;color:var(--sub)}
+.qr-meta code{display:block;margin:4px 0;font:600 12px ui-monospace,monospace;color:var(--accent);word-break:break-all}
 footer,.actions{flex-wrap:wrap}
 footer{border-top:1px solid var(--line);padding-top:14px;margin-top:8px}
 footer button{font-size:13px}.danger{color:var(--warn)}
@@ -168,7 +172,7 @@ function openBridge(win) {
             bar.textContent=`正在安全入库 ${prog.current}/${prog.total} (${pct}%) · ${prog.title}`;
           }
         });
-        if(["convert-ai4p","convert-batch","convert-all","fix-attanger","sync-now","host-start","host-stop","host-https","connect-host"].includes(actualAction)) {
+        if(["convert-ai4p","convert-batch","convert-all","fix-attanger","sync-now","host-start","host-stop","host-https","connect-host","recover-missing"].includes(actualAction)) {
           cachedAudit=null; cachedHost=null;
         }
       } finally {
@@ -332,8 +336,13 @@ function openBridge(win) {
             button(libAct,batchLabel,"convert-batch");
             button(libAct,`全部外链入库 (${st.linkedReady} 份 · ${formatSize(st.linkedBytes)})`,"convert-all");
           }
+          if (st.linkedMissing>0) {
+            button(libAct,`智能找回断链 PDF (${st.linkedMissing} 份)`,"recover-missing");
+          }
           button(libAct,"验证 WebDAV","verify-dav");
           button(libAct,"立即同步文库","sync-now");
+          button(libAct,"一键快照备份","backup-db");
+          button(libAct,"复制健康报告","export-report");
           button(libAct,"刷新体检","refresh-audit");
 
           const chips=el("div",panel,"chips");
@@ -408,6 +417,20 @@ function openBridge(win) {
             button(hAct,"停止服务","host-stop","danger");
           }
           button(hAct,"刷新状态","refresh-audit");
+          if (hi.running) {
+            const qrUrl = ts.httpsReady && hi.httpsHost ? ("https://" + hi.httpsHost) : ("http://" + hi.httpHost);
+            const svgStr = typeof buildQRCodeSVGString === "function" ? buildQRCodeSVGString(qrUrl, 118) : "";
+            if (svgStr) {
+              const qbox = el("div", hub, "qr-box");
+              const qimg = el("img", qbox, "qr-img");
+              qimg.alt = "WebDAV 地址二维码";
+              qimg.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgStr);
+              const qmeta = el("div", qbox, "qr-meta");
+              el("strong", qmeta, "", "📱 离线扫码快捷获取 WebDAV 地址（零联网生成）");
+              el("code", qmeta, "", qrUrl);
+              el("span", qmeta, "", `用户名：${hi.username} · 密码请点上方「复制移动端配置」通过通用剪贴板安全传递（不写入二维码）。`);
+            }
+          }
         } else {
           const headLine=el("div",hub,"prog-head");
           el("span",headLine,"","一键接入 Mac 主主机（自动配置 WebDAV 并同步全部原文与译文）");
@@ -508,6 +531,7 @@ function openBridge(win) {
       const tools=el("div",footer,"actions");
       button(tools,"本机自检","test");
       button(tools,"验证 WebDAV","verify-dav");
+      button(tools,"快照备份","backup-db");
       button(tools,"账户与同步","account");
       button(tools,"插件设置","settings");
       if(majorVersion()<=10||addons.some(a=>a.id===NUT))
