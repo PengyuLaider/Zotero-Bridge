@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import http.client
+import io
 import os
 from pathlib import Path
 import sys
@@ -12,6 +13,7 @@ import tempfile
 import threading
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
@@ -106,6 +108,67 @@ class TestWebDAVHost(unittest.TestCase):
         self.assertEqual(status, 403)
         status, _, _ = self.req("DELETE", "/")
         self.assertEqual(status, 403)
+
+    def test_zero_duplicate_storage_mode(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="zb-storage-") as sdir:
+            storage = Path(sdir)
+            item_dir = storage / "VA9IQPMR"
+            item_dir.mkdir()
+            pdf_bytes = b"%PDF-1.4\n% AI4Paper Bilingual Test\n" + b"X" * 4096 + b"\n%%EOF\n"
+            (item_dir / "AI4Paper 双语全文 - Test.pdf").write_bytes(pdf_bytes)
+            (item_dir / ".zotero-ft-cache").write_text("skip me", encoding="utf-8")
+
+            dav_dir = storage / "dav"
+            srv = webdav_host.ZoteroWebDAVServer(
+                ("127.0.0.1", 0), dav_dir, self.user, self.pwd, zotero_storage=storage
+            )
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                def req2(method: str, path: str, body: bytes | None = None, headers: dict | None = None):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    hdrs = {"Authorization": self.auth, **(headers or {})}
+                    conn.request(method, path, body=body, headers=hdrs)
+                    resp = conn.getresponse()
+                    data = resp.read()
+                    conn.close()
+                    return resp.status, dict(resp.getheaders()), data
+
+                # Simulate Mac Zotero uploading .zip + .prop for a key already in ~/Zotero/storage/
+                status, _, _ = req2("PUT", "/zotero/VA9IQPMR.zip", body=b"PK\x03\x04fakezip")
+                self.assertEqual(status, 201)
+                status, _, _ = req2("PUT", "/zotero/VA9IQPMR.prop", body=b"<properties version='1'/>")
+                self.assertEqual(status, 201)
+                # Ensure no duplicate .zip file was saved on disk — only tiny .zb-ref!
+                self.assertFalse((dav_dir / "zotero" / "VA9IQPMR.zip").exists())
+                self.assertTrue((dav_dir / "zotero" / "VA9IQPMR.zb-ref").exists())
+
+                # Simulate Windows/iPad/iPhone/Android downloading VA9IQPMR.zip
+                status, hdrs, data = req2("GET", "/zotero/VA9IQPMR.zip")
+                self.assertEqual(status, 200)
+                with zipfile.ZipFile(io.BytesIO(data)) as zf:
+                    names = zf.namelist()
+                    self.assertEqual(names, ["AI4Paper 双语全文 - Test.pdf"])
+                    self.assertEqual(zf.read(names[0]), pdf_bytes)
+
+                # PROPFIND lists VA9IQPMR.zip virtually
+                status, _, xml_body = req2("PROPFIND", "/zotero/", headers={"Depth": "1"})
+                self.assertEqual(status, 207)
+                self.assertIn(b"VA9IQPMR.zip", xml_body)
+
+                # Upload from another device for a key NOT in local storage saves normally
+                foreign_zip = b"PK\x03\x04foreign-from-ipad"
+                status, _, _ = req2("PUT", "/zotero/IPAD9999.zip", body=foreign_zip)
+                self.assertEqual(status, 201)
+                self.assertTrue((dav_dir / "zotero" / "IPAD9999.zip").exists())
+                status, _, got = req2("GET", "/zotero/IPAD9999.zip")
+                self.assertEqual(status, 200)
+                self.assertEqual(got, foreign_zip)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                t.join(timeout=3)
 
 
 if __name__ == "__main__":
