@@ -11,29 +11,32 @@ permissions:
 
 jobs:
   mac:
-    name: macOS · Zotero ${{ matrix.version }}
-    runs-on: macos-15
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ['7.0.32', '8.0.4', '9.0.3', '10.0.6', '11.0']
+    name: macOS · Zotero 11 to 7
+    runs-on: macos-latest
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Build XPI and run offline tests
         run: python3 build.py
-      - name: Fetch official Zotero and check macOS signature
-        env:
-          VERSION: ${{ matrix.version }}
+      - name: Test real installations in disposable profiles
         run: |
           set -eu
-          cd "$RUNNER_TEMP"
-          curl --retry 3 --max-time 180 -fsSL "https://download.zotero.org/client/release/$VERSION/Zotero-$VERSION.dmg" -o client.dmg
-          hdiutil attach -mountpoint "$RUNNER_TEMP/volume" -nobrowse -readonly client.dmg
-          ditto "$RUNNER_TEMP/volume/Zotero.app" "$RUNNER_TEMP/Zotero.app"
-          hdiutil detach "$RUNNER_TEMP/volume"
-          codesign --verify --deep --strict "$RUNNER_TEMP/Zotero.app"
-      - name: Test installation and package round trip in a fresh profile
-        run: python3 tests/host.py "$RUNNER_TEMP/Zotero.app/Contents/MacOS/zotero"
+          failed=0
+          for VERSION in 11.0 10.0.6 9.0.3 8.0.4 7.0.32; do
+            echo "::group::Zotero $VERSION"
+            folder="$RUNNER_TEMP/zb-$VERSION"
+            mkdir "$folder"
+            curl --retry 3 --max-time 120 -fsSL "https://download.zotero.org/client/release/$VERSION/Zotero-$VERSION.dmg" -o "$folder/client.dmg"
+            hdiutil attach -mountpoint "$folder/volume" -nobrowse -readonly "$folder/client.dmg"
+            # Omit Finder metadata from the DMG. Keep the sealed bundle intact.
+            cp -RX "$folder/volume/Zotero.app" "$folder/Zotero.app"
+            hdiutil detach "$folder/volume"
+            codesign --verify --deep --strict "$folder/Zotero.app"
+            app="$folder/Zotero.app/Contents"
+            bin=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+            python3 tests/host.py "$app/MacOS/$bin" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"

@@ -91,5 +91,5 @@ if __name__ == "__main__":
         print(case, flush=True)
         run(exe, case)
     else:
-        with tempfile.TemporaryDirectory(prefix="bridge-") as name:
+        with tempfile.TemporaryDirectory(prefix="bridge-", dir=Path(tempfile.gettempdir()).resolve()) as name:
             run(exe, Path(name))

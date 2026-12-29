@@ -111,9 +111,9 @@ function plan(packages,installed) {
   const todo=[], skip=[];
   for (const p of packages) {
     const a=installed.find(x=>x.id===p.id);
-    if (a && !a.isActive) skip.push(p.name+"（本机停用）");
-    else if (a && Services.vc.compare(a.version,p.version)>=0) skip.push(p.name+"（同版或更新）");
-    else todo.push(p);
+    const reason=decision(p,a);
+    if (reason==="待安装" || reason==="待更新") todo.push(p);
+    else skip.push(p.name+"（"+reason+"）");
   }
   return {todo,skip};
 }
@@ -206,6 +206,8 @@ async function publish(state) {
   for (const a of addons) {
     if (!a.isActive) {ignored.push(safe(a.name)+"（停用）");continue;}
     const name=safe(a.name);
+    const reason=exclusion(a);
+    if (reason) {ignored.push(name+"（"+reason+"）");continue;}
     if (!a.getResourceURI("").spec.startsWith("jar:file:")) {ignored.push(name+"（非 XPI）");continue;}
     const path=packagePath(a);
     const stat=await IOUtils.stat(path);
@@ -228,7 +230,7 @@ async function publish(state) {
     packages.push({id:a.id,name,version:a.version,hash,key:item.key});
   }
   check(packages.length<=150,"本版最多同步 150 个插件");
-  const prefs=selectedPrefs(packages);
+  const prefs=syncPreferences()?selectedPrefs(packages):{};
   const summary=packages.length+" 个插件，"+Object.keys(prefs).length+" 个自定义偏好。"+
     (ignored.length?"\n跳过 "+ignored.join("、"):"");
   if (old && JSON.stringify([packages,prefs])===JSON.stringify([old.packages,old.prefs])) {
@@ -255,7 +257,9 @@ async function receive(state,manual) {
   check(text,"请等待 Mac 的清单同步到本机。");
   const {data}=await verify(text,state.pub,state.account);
   check(data.rev>=(state.rev||0),"云端清单早于上次应用的版本");
-  if (!manual && !state.retry && state.rev===data.rev) return "已应用第 "+data.rev+" 版清单";
+  const appliedRules=localRules();
+  if (!manual && !state.retry && state.rev===data.rev && state.appliedRules===appliedRules)
+    return "已检查第 "+data.rev+" 版清单，没有新版本。";
   const {todo,skip}=plan(data.packages,await scan());
   const items=c.getChildItems();
   const done=[], errors=[], failed=new Set();
@@ -277,7 +281,7 @@ async function receive(state,manual) {
     }
   }
   let count=0;
-  const active=new Set((await scan()).filter(x=>x.isActive && !failed.has(x.id) &&
+  const active=new Set((await scan()).filter(x=>syncPreferences() && x.isActive && !failed.has(x.id) && !exclusion(x) &&
     data.packages.some(p=>p.id===x.id && p.version===x.version)).map(x=>x.id));
   for (const [k,v] of Object.entries(data.prefs)) {
     if (!active.has(rules.get(k).id)) continue;
@@ -286,9 +290,8 @@ async function receive(state,manual) {
       count++;
     }
   }
-  if (data.rev>state.rev || errors.length) {
-    await saveState({...state,rev:data.rev,retry:!!errors.length});
-  } else if (state.retry) await saveState({...state,retry:false});
+  if (data.rev!==state.rev || state.appliedRules!==appliedRules || !!state.retry!==!!errors.length)
+    await saveState({...state,rev:data.rev,retry:!!errors.length,appliedRules});
   return "安装或更新 "+done.length+" 个，写入 "+count+" 项设置。"+
     (done.length?"\n完成 "+done.join("、"):"")+
     (skip.length?"\n保留 "+skip.join("、"):"")+
@@ -308,6 +311,8 @@ function alertUser(msg) { Services.prompt.alert(Zotero.getMainWindow(),TITLE,msg
 function ask(msg) { return Services.prompt.confirm(Zotero.getMainWindow(),TITLE,msg); }
 async function nutstore() {
   const current=await AM.getAddonByID(NUT);
+  if (majorVersion()>=11 && !current?.isActive)
+    return "Nutstore 2.1.2 的官方适配范围是 Zotero 7–10。当前为 Zotero "+hostVersion()+"，请在账户设置中使用原生 WebDAV。无需单独安装坚果云插件。";
   if (current) return "本机已有 Nutstore "+current.version+(current.isActive?"，无需重复安装。":"，已停用，请按需在插件管理器启用。");
   if (!ask("从坚果云官方 GitHub 下载并安装 Nutstore 2.1.2？\n\n已使用原生 WebDAV 时可以取消。坚果云插件可能接管附件同步，并要求本机坚果云客户端运行。安装后仍须自行登录。")) return;
   const response=await fetch(official.url,{credentials:"omit",referrerPolicy:"no-referrer"});
@@ -353,14 +358,14 @@ async function status(s) {
 async function setup(send,prev) {
   const account=accountID();
   const dav=Zotero.Prefs.get("sync.storage.enabled") && Zotero.Prefs.get("sync.storage.protocol")==="webdav";
-  if ((send || !dav) && !(await AM.getAddonByID(NUT))) {
+  if ((send || !dav) && !exclusion(official) && !(await AM.getAddonByID(NUT))) {
     const msg=await nutstore();
     if (msg) return msg+" 完成后请重新选择设备角色。";
   }
   ready({account});
   let s;
   if (send) {
-    const addons=(await scan()).filter(a=>a.isActive);
+    const addons=(await scan()).filter(a=>a.isActive && !exclusion(a) && a.getResourceURI("").spec.startsWith("jar:file:"));
     if (!ask("将本机设为唯一发布端，个人附件改为同步时下载。\n\n将在个人文库新建“"+FOLDER+"”，通过已配置的 WebDAV 上传当前和以后启用的 XPI。清单笔记含插件名、版本和白名单偏好。请确认这些安装包允许私人跨设备使用。\n\n"+addons.map(a=>safe(a.name)).join("、")+"\n\n继续？")) return;
     const same=prev.account===account && prev.secret;
     s={role:"send",account,...(same?{pub:prev.pub,secret:prev.secret,rev:prev.rev}:await identity())};
@@ -409,7 +414,7 @@ async function run(action,inline=false) {
     else if (action==="pause") {
       check(s.role!=="off","尚未启用文库桥");
       await saveState({...s,paused:!s.paused});
-      result=s.paused?"已恢复，每 5 分钟检查一次。":"文库桥已暂停，Zotero 原生同步保持不变。";
+      result=s.paused?"已恢复，每 "+intervalMinutes()+" 分钟检查一次。":"文库桥已暂停，Zotero 原生同步保持不变。";
     } else if (action==="send" || action==="get") {
       check(s.role==="off" || s.role===action,"本机已有其他角色，请勿覆盖原配对。");
       result=await setup(action==="send",s);
@@ -469,12 +474,13 @@ async function startup({rootURI="",version}={}) {
   if (stopped) return;
   for (const w of Zotero.getMainWindows()) attach(w);
   delayed=setTimeout(()=>void run("auto"),30000);
-  timer=setInterval(()=>void run("auto"),300000);
+  await registerSettings();
+  scheduleNext();
 }
 function shutdown() {
   stopped=true;
   clearTimeout(delayed);
-  clearInterval(timer);
+  clearTimeout(timer);
   for (const w of Zotero.getMainWindows()) onMainWindowUnload({window:w});
 }
 function install() {}

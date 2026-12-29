@@ -30,6 +30,18 @@ small{display:block;margin-bottom:2px}
 .warn{color:var(--warn)}.bar{margin:18px 0 8px}.bar strong{font-size:16px}
 input{width:175px;font-size:13px;min-width:0}
 .list{max-height:218px;overflow:auto;scrollbar-width:thin}
+.chooser{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bar button,.row button{font-size:12px;padding:3px 8px;min-height:27px}
+.bar button[aria-pressed="true"]{color:white;border-color:#08665e;background:#08665e}
+.row .check{width:17px;height:17px;min-height:auto;margin:0 3px;padding:0;accent-color:#08665e;cursor:pointer}
+.row .state{max-width:38%;overflow-wrap:anywhere}
+.bar{flex-wrap:wrap}
+.row .ver{max-width:35%;overflow-wrap:anywhere;text-align:right}
+.note{user-select:text}
+.pair code{user-select:all}
+.tip{font-size:12px;color:var(--sub);margin-bottom:10px}
+.logo{flex-wrap:wrap;gap:8px}
+.logo .sub{font-size:12px;letter-spacing:.15px}
 .row{padding:10px 3px;border-top:1px solid var(--line);font-size:13px}
 .row b{flex:1;overflow-wrap:anywhere;font-weight:550}
 .row .ver{font:12px ui-monospace,monospace;color:var(--sub)}
@@ -59,7 +71,7 @@ function openBridge(win) {
   panel.setAttribute("aria-modal","true");
   panel.setAttribute("aria-label","文库桥同步面板");
   panel.tabIndex=-1;
-  let closed=false, query="", pending=false, serial=0, cachedLast=last;
+  let closed=false, query="", pending=false, serial=0, cachedLast=last, view="local";
   function close(){
     closed=true;
     clearInterval(refresh);
@@ -74,6 +86,10 @@ function openBridge(win) {
     b.addEventListener("click",async()=>{
       if(action==="close") return close();
       if(pending || busy) return;
+      if (action==="settings" || action==="account") return showSettings(win,action==="account");
+      if (["local","preview","select"].includes(action)) {
+        view=action;query="";return draw();
+      }
       pending=true;
       panel.setAttribute("aria-busy","true");
       for(const node of panel.querySelectorAll("button:not(.x)")) node.disabled=true;
@@ -98,22 +114,29 @@ function openBridge(win) {
       const code=s.pub?await fingerprint(s.pub):"";
       if(closed || count!==serial) return;
       const active=s.role!=="off", send=s.role==="send";
-      const dav=Zotero.Prefs.get("sync.storage.enabled") && Zotero.Prefs.get("sync.storage.protocol")==="webdav";
-      const sync=Zotero.Prefs.get("sync.autoSync");
-      const readyNow=active && !s.paused && !s.retry && dav && sync && !last.startsWith("未完成");
+      const {issue,dav,auto:sync}=health(s);
+      const readyNow=active && !s.paused && !s.retry && !issue && !last.startsWith("未完成");
+      const skip=exclusions();
+      if (view==="preview" && s.role!=="get") view="local";
+      let preview,error;
+      if(view==="preview"){
+        try {preview=await inspectPlan(s,addons);}
+        catch(e){error=safe(e.message||e);}
+      }
+      if(closed || count!==serial) return;
       panel.replaceChildren();
       const header=el("header",panel), logo=el("div",header,"logo");
       const img=el("img",logo);img.src=bridgeRoot+"icon-96.png";img.alt="";
-      el("span",logo,"","文库桥");el("span",logo,"sub","Zotero Bridge");
+      el("span",logo,"","文库桥");el("span",logo,"sub","Zotero Bridge "+bridgeVersion+"  /  Zotero "+hostVersion());
       button(header,"×","close","x").setAttribute("aria-label","关闭面板");
       const hero=el("div",panel,"hero"), caption=el("div",hero);
       const line=el("div",caption);
       el("i",line,"led"+(readyNow?"":" wait"));
       el("strong",line,"",!active?"选择这台电脑的角色":(send?"发布端":"接收端")+" · "+
-        (s.paused?"已暂停":!dav?"请检查 WebDAV":!sync?"文库手动同步":s.retry?"等待重试":last.startsWith("未完成")?"检查未完成":"自动检查已开启"));
+        (s.paused?"已暂停":!dav?"请检查 WebDAV":!sync?"文库手动同步":issue?"请检查账号":s.retry?"等待重试":last.startsWith("未完成")?"检查未完成":"自动检查已开启"));
       el("div",caption,"explain",!active?"只选一台发布端，其他电脑从它接收插件。":
         s.paused?"已暂停插件检查，文库仍按 Zotero 设置同步。":
-        (send?"向已配对的电脑分发插件":"从已信任的电脑接收插件")+" · 每 5 分钟检查一次");
+        (send?"向已配对的电脑分发插件":"从已信任的电脑接收插件")+" · 每 "+intervalMinutes()+" 分钟检查一次");
       const controls=el("div",hero,"actions");
       if(!active) {button(controls,"设为发布端","send");button(controls,"配对接收端","get","alt");}
       else {if(!s.paused)button(controls,"立即检查","now");button(controls,s.paused?"恢复检查":"暂停","pause","alt");}
@@ -124,27 +147,58 @@ function openBridge(win) {
       metric("插件清单",s.rev?"第 "+s.rev+" 版":"尚未建立");
       if(code){
         const pair=el("div",panel,"pair");el("span",pair,"sub",send?"发布端配对码":"已信任的发布端");
-        el("code",pair,"",code);
+        const value=el("code",pair,"",code);
+        value.title="点击可全选配对码";
       }
       cachedLast=last;
-      const note=el("div",panel,"note"+(last.startsWith("未完成") || s.retry?" warn":""),last==="尚未检查"?
-        (active?"等待本次检查。可以手动检查插件同步。":"建议先运行本机自检，再在 Zotero 设置中验证 WebDAV。"):last);
+      const note=el("div",panel,"note"+(last.startsWith("未完成") || s.retry || issue?" warn":""),[
+        issue,last==="尚未检查"?(active?"等待本次检查。可以手动检查插件同步。":"建议先运行本机自检。已使用 WebDAV 时可直接配对。"):last
+      ].filter(Boolean).join("\n"));
       note.setAttribute("role","status");
-      const bar=el("div",panel,"bar"), heading=el("strong",bar);
+      const bar=el("div",panel,"bar"), choices=el("div",bar,"chooser");
+      const heading=el("strong",choices);
+      for (const [action,label] of [["local","本机插件"],["select","同步范围"],["preview","接收预览"]]) {
+        if(action==="preview" && s.role!=="get")continue;
+        const tab=button(choices,label,action);
+        tab.setAttribute("aria-pressed",String(view===action));
+      }
       const search=el("input",bar);
       search.type="search";search.placeholder="搜索插件";search.value=query;
       search.setAttribute("aria-label","搜索插件名称或 ID");
+      const selecting=view==="select", comparing=view==="preview";
+      if(selecting) el("div",panel,"tip","取消勾选的插件及其设置将跳过同步。更改仅限本机，下次检查生效，不会卸载插件。");
+      if(comparing) el("div",panel,error?"note warn":"tip",error||"已验证第 "+preview?.rev+" 版清单 · 本机版本 → 发布端版本。安装时再核对兼容性。");
       const list=el("div",panel,"list");
       function filter(){
         list.replaceChildren();
-        const shown=addons.filter(a=>(a.name+" "+a.id).toLowerCase().includes(query.trim().toLowerCase()));
-        heading.textContent="本机插件  ·  "+shown.length;
-        if(!shown.length) el("div",list,"row sub",query?"没有匹配的插件":"未检测到第三方插件");
+        const source=comparing?(preview?.rows||[]):addons;
+        const shown=source.filter(a=>(a.name+" "+a.id).toLowerCase().includes(query.trim().toLowerCase()));
+        heading.textContent=shown.length+" 项";
+        if(!shown.length && !error) el("div",list,"row sub",query?"没有匹配的插件":comparing?"发布端暂无插件":"未检测到第三方插件");
         for(const a of shown){
           const row=el("div",list,"row");
+          if(selecting||comparing) {
+            const checkBox=el("input",row,"check");
+            checkBox.type="checkbox";
+            checkBox.setAttribute("aria-label","同步 "+safe(a.name));
+            checkBox.checked=!exclusion(a,skip);
+            checkBox.disabled=!!exclusion(a,new Set());
+            checkBox.addEventListener("change",async()=>{
+              if(busy){checkBox.checked=!checkBox.checked;return;}
+              const top=list.scrollTop;
+              try{
+                updateSelection(a.id,checkBox.checked);
+                await draw();
+                const newList=panel.querySelector(".list");
+                if(newList)newList.scrollTop=top;
+              }catch(e){checkBox.checked=!checkBox.checked;note.textContent=safe(e.message);}
+            });
+          }
           el("b",row,"",safe(a.name)).title=a.id;
-          el("span",row,"ver",safe(a.version));
-          el("span",row,a.isActive?"state":"state inactive",a.isActive?"已启用":"已停用");
+          el("span",row,"ver",safe(a.detail || a.version));
+          const reason=exclusion(a,skip);
+          el("span",row,reason || (!comparing && !a.isActive)?"state inactive":"state",
+            reason || a.status || (a.isActive?"已启用":"已停用"));
         }
       }
       filter();
@@ -152,9 +206,12 @@ function openBridge(win) {
       const footer=el("footer",panel);
       const tools=el("div",footer,"actions");
       button(tools,"本机自检","test");
-      button(tools,addons.some(a=>a.id===NUT)?"检测坚果云":"安装坚果云","nut");
+      button(tools,"账户与同步","account");
+      button(tools,"插件设置","settings");
+      if(majorVersion()<=10||addons.some(a=>a.id===NUT))
+        button(tools,addons.some(a=>a.id===NUT)?"检测坚果云":"安装坚果云","nut");
       if(s.role==="get") button(footer,"解除配对","forget","danger");
-      else el("span",footer,"sub","文库桥 "+bridgeVersion+" · Zotero "+hostVersion());
+      else if(majorVersion()>=11) el("span",footer,"sub","坚果云请用原生 WebDAV");
       panel.focus();
     }catch(e){
       if(closed) return;

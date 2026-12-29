@@ -4,17 +4,26 @@ import json
 from pathlib import Path
 import zipfile
 import subprocess
+import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parent
 src = root / 'src'
 meta = json.loads((src / 'manifest.json').read_text(encoding='utf-8'))
-for script in ('bootstrap.js', 'panel.js'):
+app = meta['applications']['zotero']
+repo = 'https://github.com/PengyuLaider/Zotero-Bridge'
+if not app.get('update_url') or app['update_url'] != 'https://raw.githubusercontent.com/PengyuLaider/Zotero-Bridge/main/update.json':
+    raise ValueError('Zotero requires a reachable applications.zotero.update_url')
+if (app['strict_min_version'], app['strict_max_version']) != ('7.0', '11.*'):
+    raise ValueError('Run the host compatibility matrix before changing support')
+ET.fromstring('<root xmlns:html="http://www.w3.org/1999/xhtml">' + (src / 'preferences.xhtml').read_text(encoding='utf8') + '</root>')
+for script in ('bootstrap.js', 'panel.js', 'prefs.js','settings.js'):
     subprocess.run(['node', '--check', 'src/' + script], cwd=root, check=True)
 subprocess.run(['node', 'test.cjs'], cwd=root, check=True)
 out = root / ('Zotero-Bridge-' + meta['version'] + '.xpi')
-names = ['manifest.json', 'bootstrap.js', 'icon.svg', 'icon-48.png', 'icon-96.png']
+names = ['manifest.json', 'bootstrap.js', 'icon.svg', 'icon-48.png', 'icon-96.png', 'preferences.xhtml', 'prefs.js']
 payload = {n: (src / n).read_bytes() for n in names}
-payload['bootstrap.js'] += b'\n' + (src / 'panel.js').read_bytes()
+payload['bootstrap.js'] += b'\n' + (src / 'settings.js').read_bytes() + b'\n' + (src / 'panel.js').read_bytes()
+subprocess.run(['node','--check'], input=payload['bootstrap.js'], check=True)
 with zipfile.ZipFile(out, 'w') as z:
     for name in names:
         z.writestr(zipfile.ZipInfo(name, (2026, 12, 14, 0, 0, 0)),
@@ -22,4 +31,9 @@ with zipfile.ZipFile(out, 'w') as z:
 with zipfile.ZipFile(out) as z:
     assert z.testzip() is None and z.namelist() == names
     assert all(z.read(n) == payload[n] for n in names)
+entry = {'version':meta['version'], 'update_link':f"{repo}/releases/download/v{meta['version']}/{out.name}",
+         'update_hash':'sha512:' + hashlib.sha512(out.read_bytes()).hexdigest(),
+         'applications':{'zotero':{k:app[k] for k in ('strict_min_version','strict_max_version')}}}
+feed = {'addons':{app['id']:{'updates':[entry]}}}
+(root / 'update.json').write_bytes((json.dumps(feed,indent=2)+'\n').encode())
 print(out.name, out.stat().st_size, 'bytes', hashlib.sha256(out.read_bytes()).hexdigest())

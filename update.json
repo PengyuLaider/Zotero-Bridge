@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "zotero-bridge@local.invalid": {
+      "updates": [
+        {
+          "version": "0.3.0",
+          "update_link": "https://github.com/PengyuLaider/Zotero-Bridge/releases/download/v0.3.0/Zotero-Bridge-0.3.0.xpi",
+          "update_hash": "sha512:a64293c233b5a8fa284dbad56b0c5db373c76448d85bc7c07504bfd75f6813f655357dc111d0be8a2ca5a99946c4fe2ed3d0afd9ddc86607883371faf6944444",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "7.0",
+              "strict_max_version": "11.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

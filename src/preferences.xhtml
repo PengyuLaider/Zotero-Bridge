@@ -1,0 +1,26 @@
+<vbox id="zotero-bridge-preferences">
+  <groupbox>
+    <label><html:h2>文库桥 · 桌面插件同步</html:h2></label>
+    <description>在主窗口选择“工具 → 文库桥 → 打开同步面板”，配对电脑、选择插件或查看待更新版本。</description>
+    <hbox align="center" style="margin-block: 12px">
+      <label control="zb-interval" value="自动检查间隔"/>
+      <menulist id="zb-interval" native="true" preference="extensions.zotero.bridge.interval">
+        <menupopup>
+          <menuitem value="5" label="5 分钟"/>
+          <menuitem value="15" label="15 分钟"/>
+          <menuitem value="30" label="30 分钟"/>
+          <menuitem value="60" label="1 小时"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <checkbox label="同步支持的插件偏好" preference="extensions.zotero.bridge.syncPreferences" native="true"/>
+    <description>只同步白名单中的选项。关闭后，本机不会再发布或应用这些设置，已写入的偏好会保留。</description>
+    <checkbox label="允许随插件清单同步兼容的坚果云插件" preference="extensions.zotero.bridge.includeNutstore" native="true"/>
+    <description>坚果云插件可能接管附件同步。已使用原生 WebDAV 时可以取消勾选。Zotero 11 自动跳过不兼容的 Nutstore 2.1.2。</description>
+  </groupbox>
+  <groupbox>
+    <label><html:h2>本机存储</html:h2></label>
+    <description>发布端初次设置为全量下载，接收端初次设置为按需下载。之后可在 Zotero 的账户或同步设置中单独调整。</description>
+    <description>配对即授权安装来自该发布端的插件。请只信任由你管理的设备。解除配对后保留已安装的插件。</description>
+  </groupbox>
+</vbox>

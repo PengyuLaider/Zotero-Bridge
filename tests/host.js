@@ -35,6 +35,8 @@ async function probe(){
     const sample=await add("sample.xpi");
     const a=await add("check.xpi");
     report.build=a.version;
+    await until(()=>Zotero.PreferencePanes.pluginPanes.some(p=>p.pluginID===a.id),"Preferences registration failed");
+    report.preferences=true;
     const w=await until(()=>Zotero.getMainWindow(),"No main window");
     const d=w.document;
     const menu=await until(()=>d.querySelector("#zb-menu menuitem"),"No tools menu entry");
@@ -57,6 +59,10 @@ async function probe(){
     input.value="sample";input.dispatchEvent(new w.Event("input"));
     assert(pane().querySelectorAll(".row").length===1,"Filter failed");
     report.menuAndSearch=true;
+    button("select").click();
+    await until(()=>pane().querySelector(".row .check"),"No selective sync controls");
+    button("local").click();
+    await until(()=>!pane().querySelector(".row .check"),"Panel not reset");
     report.selfTest=await click("test");
     assert(report.selfTest.includes("检查通过"),"Diagnostics failed");
     button("close").click();
@@ -83,6 +89,9 @@ async function probe(){
     assert(!(await AM.getAddonByID(sample.id)),"Sample still installed");
     await setState({role:"get",rev:0});
     await open("now");
+    button("preview").click();
+    await until(()=>pane().textContent.includes("待安装"),"Missing signed preview");
+    report.preview=true;
     report.receive=await click("now");
     assert((await AM.getAddonByID("sample@example.org"))?.isActive,"Missing reinstalled sample");
     await click("pause");

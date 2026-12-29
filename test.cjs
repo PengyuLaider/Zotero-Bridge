@@ -44,6 +44,7 @@ const Zotero={
   }}
 };
 const b=vm.runInNewContext(fs.readFileSync(path.join(root,"src/bootstrap.js"),"utf8")+
+  "\n"+fs.readFileSync(path.join(root,"src/settings.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/panel.js"),"utf8")+
   "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge})",
   {ChromeUtils:{importESModule:()=>({AddonManager:AM})},Zotero,Services,PathUtils:{join:path.join,tempDir:"tmp"},
