@@ -3,9 +3,9 @@
     "zotero-bridge@local.invalid": {
       "updates": [
         {
-          "version": "0.3.0",
-          "update_link": "https://github.com/PengyuLaider/Zotero-Bridge/releases/download/v0.3.0/Zotero-Bridge-0.3.0.xpi",
-          "update_hash": "sha512:f43820bb3b7eea70e10baef5e137c4aca13e5c8010c1e6d4d92b10d6ba7a6b3636090892e3b987c031ef0482135c92c47660476235daf138a07ed15ae7ca7ddf",
+          "version": "0.4.0",
+          "update_link": "https://github.com/PengyuLaider/Zotero-Bridge/releases/download/v0.4.0/Zotero-Bridge-0.4.0.xpi",
+          "update_hash": "sha512:e0ba513fc56abfc4a9df1252c906aac01b4f82610014cdce30dcb1f31a58c8d23143c67fd6b5f2c56632a23b07e9c60830e8712e2c99991d3b712945562a7fc0",
           "applications": {
             "zotero": {
               "strict_min_version": "7.0",

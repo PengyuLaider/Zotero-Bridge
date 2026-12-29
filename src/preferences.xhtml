@@ -1,7 +1,7 @@
 <vbox id="zotero-bridge-preferences">
   <groupbox>
-    <label><html:h2>文库桥 · 桌面插件同步</html:h2></label>
-    <description>在主窗口选择“工具 → 文库桥 → 打开同步面板”，配对电脑、选择插件或查看待更新版本。</description>
+    <label><html:h2>文库桥 · 桌面插件与全端附件同步</html:h2></label>
+    <description>在主窗口选择“工具 → 文库桥 → 打开同步面板”，可管理插件同步、检查文献与 AI4Paper 翻译版 PDF 入库状态、验证 WebDAV 及查看全终端配置。</description>
     <hbox align="center" style="margin-block: 12px">
       <label control="zb-interval" value="自动检查间隔"/>
       <menulist id="zb-interval" native="true" preference="extensions.zotero.bridge.interval">
@@ -14,12 +14,30 @@
       </menulist>
     </hbox>
     <checkbox label="同步支持的插件偏好" preference="extensions.zotero.bridge.syncPreferences" native="true"/>
-    <description>只同步白名单中的选项。关闭后，本机不会再发布或应用这些设置，已写入的偏好会保留。</description>
+    <description>只同步白名单中的安全选项（含 AI4Paper 与 PDF Translate 翻译显示偏好，绝不读取 API 密钥或账号）。</description>
     <checkbox label="允许随插件清单同步兼容的坚果云插件" preference="extensions.zotero.bridge.includeNutstore" native="true"/>
     <description>坚果云插件可能接管附件同步。已使用原生 WebDAV 时可以取消勾选。Zotero 11 自动跳过不兼容的 Nutstore 2.1.2。</description>
+    <checkbox label="发布新清单后自动清理旧版插件安装包（.zbpack）" preference="extensions.zotero.bridge.pruneOldPackages" native="true"/>
+    <description>仅移除不再被引用的历史旧包，避免长期占用坚果云或 WebDAV 空间与流量。</description>
   </groupbox>
   <groupbox>
-    <label><html:h2>本机存储</html:h2></label>
+    <label><html:h2>文献 PDF 与 AI4Paper 翻译版入库保护</html:h2></label>
+    <hbox align="center" style="margin-block: 10px">
+      <label control="zb-batch-limit" value="分批入库单批体积上限"/>
+      <menulist id="zb-batch-limit" native="true" preference="extensions.zotero.bridge.batchLimitMB">
+        <menupopup>
+          <menuitem value="200" label="200 MiB（坚果云保守）"/>
+          <menuitem value="400" label="400 MiB（推荐）"/>
+          <menuitem value="800" label="800 MiB（高速）"/>
+          <menuitem value="0" label="不限制（适合自建 WebDAV）"/>
+        </menupopup>
+      </menulist>
+    </hbox>
+    <checkbox label="发布端定时检查时自动将新增外链 PDF 与 AI4Paper 译文安全复制入库" preference="extensions.zotero.bridge.autoConvertLinked" native="true"/>
+    <description>仅在发布端生效。通过 Zotero 原生方式复制为存储附件（绝不删除桌面原文件），自动保留批注与标签，确保 Windows / iPad / iPhone / Android 全端可见。</description>
+  </groupbox>
+  <groupbox>
+    <label><html:h2>本机存储与安全说明</html:h2></label>
     <description>发布端初次设置为全量下载，接收端初次设置为按需下载。之后可在 Zotero 的账户或同步设置中单独调整。</description>
     <description>配对即授权安装来自该发布端的插件。请只信任由你管理的设备。解除配对后保留已安装的插件。</description>
   </groupbox>

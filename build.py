@@ -1,6 +1,7 @@
 """Reproducible XPI. Only include reviewed plugin files."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import zipfile
 import subprocess
@@ -11,19 +12,24 @@ src = root / 'src'
 meta = json.loads((src / 'manifest.json').read_text(encoding='utf-8'))
 app = meta['applications']['zotero']
 repo = 'https://github.com/PengyuLaider/Zotero-Bridge'
+node_bin = os.environ.get('NODE_BIN', 'node')
 if not app.get('update_url') or app['update_url'] != 'https://raw.githubusercontent.com/PengyuLaider/Zotero-Bridge/main/update.json':
     raise ValueError('Zotero requires a reachable applications.zotero.update_url')
 if (app['strict_min_version'], app['strict_max_version']) != ('7.0', '11.*'):
     raise ValueError('Run the host compatibility matrix before changing support')
 ET.fromstring('<root xmlns:html="http://www.w3.org/1999/xhtml">' + (src / 'preferences.xhtml').read_text(encoding='utf8') + '</root>')
-for script in ('bootstrap.js', 'panel.js', 'prefs.js','settings.js'):
-    subprocess.run(['node', '--check', 'src/' + script], cwd=root, check=True)
-subprocess.run(['node', 'test.cjs'], cwd=root, check=True)
+for script in ('bootstrap.js', 'library.js', 'panel.js', 'prefs.js', 'settings.js'):
+    subprocess.run([node_bin, '--check', 'src/' + script], cwd=root, check=True)
+subprocess.run([node_bin, 'test.cjs'], cwd=root, check=True)
 out = root / ('Zotero-Bridge-' + meta['version'] + '.xpi')
 names = ['manifest.json', 'bootstrap.js', 'icon.svg', 'icon-48.png', 'icon-96.png', 'preferences.xhtml', 'prefs.js']
 payload = {n: (src / n).read_bytes() for n in names}
-payload['bootstrap.js'] += b'\n' + (src / 'settings.js').read_bytes() + b'\n' + (src / 'panel.js').read_bytes()
-subprocess.run(['node','--check'], input=payload['bootstrap.js'], check=True)
+payload['bootstrap.js'] += (
+    b'\n' + (src / 'settings.js').read_bytes() +
+    b'\n' + (src / 'library.js').read_bytes() +
+    b'\n' + (src / 'panel.js').read_bytes()
+)
+subprocess.run([node_bin, '--check'], input=payload['bootstrap.js'], check=True)
 with zipfile.ZipFile(out, 'w') as z:
     for name in names:
         entry_info = zipfile.ZipInfo(name, (2026, 12, 14, 0, 0, 0))

@@ -1,4 +1,4 @@
-/* Zotero Bridge. No access to passwords, general pref exports or library PDFs. */
+/* Zotero Bridge. No access to passwords, API keys or general pref exports. */
 // Firefox 115 in Zotero 7 ships AddonManager as a JSM, 8+ uses an ES module.
 function addonManager() {
   try { return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager; }
@@ -10,7 +10,7 @@ function addonManager() {
 const AM = addonManager();
 const hostVersion = () => String(Zotero.version || Services.appinfo?.version || "");
 const majorVersion = () => parseInt(hostVersion(),10);
-let bridgeVersion = "0.3.0";
+let bridgeVersion = "0.4.0";
 const SELF = "zotero-bridge@local.invalid";
 const NUT = "register02@cn.nutstore.net";
 const official = {
@@ -39,7 +39,10 @@ allow(trans,tp,"enableAuto enableDict enablePopup enableComment showSidebarEngin
 allow(trans,tp,"sourceLanguage targetLanguage",v=>typeof v==="string" && /^[a-zA-Z-]{0,20}$/.test(v));
 allow(trans,tp,"fontSize",v=>typeof v==="string" && /^(?:[89]|[1-4]\d|50)$/.test(v));
 allow("jasminum@linxzh.com","extensions.jasminum.","autoSplitName splitEnName enableBookmark");
-allow("ai4paper-v2@cpc.dev","extensions.zotero.ai4paper.","enableRankingColumn eyeProtectionEnabled");
+allow("ai4paper-v2@cpc.dev","extensions.zotero.ai4paper.","enableRankingColumn eyeProtectionEnabled transAutoTranslate metadataTranslateTitles");
+allow("ai4paper-v2@cpc.dev","extensions.zotero.ai4paper.","pdfTranslateDirection",v=>typeof v==="string" && /^(?:en2zh|zh2en|auto|[a-z]{2}2[a-z]{2})$/.test(v));
+allow("ai4paper-v2@cpc.dev","extensions.zotero.ai4paper.","pdfTranslateOutputMode",v=>typeof v==="string" && /^(?:dual|mono|bilingual|zh|en)$/.test(v));
+allow("ai4paper-v2@cpc.dev","extensions.zotero.ai4paper.","pdfDialogMode",v=>typeof v==="string" && /^(?:import|link|save|ask)$/.test(v));
 allow("zoterostyle@polygon.org","extensions.zotero.zoterostyle.","function.canvas.enable function.marginAnnotation.enable function.verticalTabManager.enable tabManager.selectCloseUI function.dateAddedColumn.enable function.dateModifiedColumn.enable");
 allow("zoterotag@euclpts.com","extensions.actionsTags.","showPopup rulesSortColumnAscending");
 allow("better-bibtex@iris-advies.com","extensions.zotero.translators.better-bibtex.","asciiBibTeX asciiBibLaTeX citekeyFold");
@@ -235,7 +238,8 @@ async function publish(state) {
     (ignored.length?"\n跳过 "+ignored.join("、"):"");
   if (old && JSON.stringify([packages,prefs])===JSON.stringify([old.packages,old.prefs])) {
     if (!state.rev) await saveState({...state,rev:old.rev});
-    return "清单无变化。"+summary;
+    const pruned=await pruneOldPackages(c,packages.map(p=>p.key));
+    return "清单无变化。"+summary+(pruned?"\n已清理 "+pruned+" 个旧版插件包。":"");
   }
   const rev=(old?.rev||0)+1;
   const html=await seal({schema:1,account:state.account,rev,packages,prefs},state);
@@ -249,7 +253,8 @@ async function publish(state) {
   target.setNote(html);
   await target.saveTx();
   await saveState({...state,rev});
-  return "已写入个人文库，等待 Zotero 完成上传。"+summary;
+  const pruned=await pruneOldPackages(c,packages.map(p=>p.key));
+  return "已写入个人文库，等待 Zotero 完成上传。"+summary+(pruned?"\n已清理 "+pruned+" 个旧版插件包。":"");
 }
 async function receive(state,manual) {
   ready(state);
@@ -394,7 +399,7 @@ async function setup(send,prev) {
   const summary=send?await publish(s):await receive(s,true);
   return summary+"\n\n配对码  "+await fingerprint(s.pub)+(send?"\n请等 Zotero 上传完成，再在 Windows 配对。":"");
 }
-async function run(action,inline=false) {
+async function run(action,inline=false,onProgress=null) {
   const manual=action!=="auto";
   if (busy || stopped) {if (manual) alertUser("正在处理，请稍后重试。");return;}
   busy=true;
@@ -404,6 +409,16 @@ async function run(action,inline=false) {
     if (action==="status") return alertUser(await status(s));
     if (action==="test") result=await diagnose();
     else if (action==="nut") result=await nutstore();
+    else if (action==="verify-dav") result=(await verifyWebDAVConnection()).message;
+    else if (action==="sync-now") result=await triggerZoteroSync();
+    else if (action==="fix-attanger") result=fixAttangerWorkMode();
+    else if (action==="convert-ai4p" || action==="convert-batch" || action==="convert-all") {
+      const mode=action==="convert-ai4p"?"ai4paper":action==="convert-batch"?"batch":"all";
+      const label=mode==="ai4paper"?"仅转换 AI4Paper 双语/汉英翻译版 PDF":mode==="batch"?"按单批体积上限分批转换外链 PDF":"转换全部本地外链 PDF";
+      if (!inline && !ask(`确认执行「${label}」？\n\n采用 Zotero 原生安全入库（move: false）：\n• 原始磁盘文件完整保留，绝不删除\n• 自动迁移所有 PDF 高亮批注、标签与全文索引\n• 入库后将通过 WebDAV 同步到 Windows / iPad / iPhone / Android`)) return;
+      const res=await convertLinkedToStored(mode,onProgress);
+      result=res.summary;
+    }
     else if (action==="forget") {
       check(s.role==="get","仅接收端可以解除配对。发布端可暂停自动检查。");
       if (!ask("停止信任此发布端并恢复配对前的下载模式？已安装插件和已应用的插件偏好会保留。")) return;
@@ -422,7 +437,12 @@ async function run(action,inline=false) {
       if (!manual && (s.role==="off" || s.paused || Zotero.Sync.Runner.syncInProgress)) return;
       check(s.role!=="off","请先设置发布端或接收端。");
       check(!s.paused,"请先恢复文库桥。");
-      result=s.role==="send"?await publish(s):await receive(s,manual);
+      let autoConverted="";
+      if (s.role==="send" && autoConvertLinkedEnabled()) {
+        const res=await convertLinkedToStored("batch");
+        if (res.converted>0) autoConverted="\n自动入库 "+res.converted+" 份外链 PDF（"+formatSize(res.bytes)+"）。";
+      }
+      result=(s.role==="send"?await publish(s):await receive(s,manual))+autoConverted;
     }
     if (result) {
       last=new Date().toLocaleTimeString()+"  "+result;
@@ -450,9 +470,11 @@ function attach(win) {
   popup.appendChild(panel);
   popup.appendChild(d.createXULElement("menuseparator"));
   for (const [action,label] of [
-    ["status","状态与配对码"],["test","本机自检（不上传）"],["nut","检测并安装坚果云插件…"],
+    ["status","状态与配对码"],["test","本机自检（不上传）"],["verify-dav","深度验证 WebDAV 连接"],
+    ["nut","检测并安装坚果云插件…"],
     ["send","设为发布端 · Mac 全量下载…"],["get","配对接收端 · Windows 按需下载…"],
-    ["now","立即检查插件同步"],["pause","暂停或恢复自动检查"],["forget","解除接收端配对…"]
+    ["now","立即检查插件同步"],["sync-now","触发 Zotero 文库与附件同步"],
+    ["pause","暂停或恢复自动检查"],["forget","解除接收端配对…"]
   ]) {
     const item=d.createXULElement("menuitem");
     item.setAttribute("label",label);

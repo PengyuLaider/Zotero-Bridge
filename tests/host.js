@@ -61,6 +61,41 @@ async function probe(){
     report.menuAndSearch=true;
     button("select").click();
     await until(()=>pane().querySelector(".row .check"),"No selective sync controls");
+    // Create a disposable linked AI4Paper PDF and Attanger linked-mode conflict to verify real Zotero 10 APIs
+    const demoPdf=PathUtils.join(dir,"ai4paper-abcdef12-demo.pdf");
+    await IOUtils.write(demoPdf,new TextEncoder().encode("%PDF-1.4\n% Zotero Bridge test\n%%EOF\n"));
+    const parent=new Zotero.Item("journalArticle");
+    parent.libraryID=Zotero.Libraries.userLibraryID;
+    parent.setField("title","Bridge Test Paper");
+    await parent.saveTx();
+    const linked=await Zotero.Attachments.linkFromFile({
+      file:demoPdf,
+      parentItemID:parent.id,
+      title:"AI4Paper 双语全文 - Bridge Test Paper"
+    });
+    assert(linked.isLinkedFileAttachment(),"Failed to create test linked PDF");
+    Zotero.Prefs.set("extensions.zotero.zoteroattanger.workMode","linked",true);
+    button("library").click();
+    await until(()=>pane().textContent.includes("AI4Paper 双语版") && button("fix-attanger") && button("convert-ai4p"),
+      "Library tab did not detect AI4Paper linked PDF or Attanger conflict");
+    report.libraryTab=true;
+    // Click one-click Attanger fix
+    const fixMsg=await click("fix-attanger");
+    assert(fixMsg.includes("存储附件"),"Attanger fix failed: "+fixMsg);
+    assert(Zotero.Prefs.get("extensions.zotero.zoteroattanger.workMode",true)==="stored","Attanger pref not updated");
+    report.attangerFix=true;
+    // Verify real convertLinkedFileToStoredFile preserves original disk file (using in-panel confirm)
+    button("convert-ai4p").click();
+    await until(()=>button("confirm-run"),"Missing in-panel conversion confirm button");
+    const convMsg=await click("confirm-run");
+    assert(convMsg.includes("已安全入库 1 份"),"Real conversion failed: "+convMsg);
+    assert(await IOUtils.exists(demoPdf),"Original linked PDF on disk was deleted!");
+    await until(()=>pane().textContent.includes("1/1 份已入库") && pane().textContent.includes("(100%)"),
+      "Library progress bar did not reach 100%");
+    report.realAI4PaperConvert=true;
+    button("devices").click();
+    await until(()=>pane().textContent.includes("iPad / iPhone"),"No multi-device guide tab");
+    report.devicesTab=true;
     button("local").click();
     await until(()=>!pane().querySelector(".row .check"),"Panel not reset");
     report.selfTest=await click("test");

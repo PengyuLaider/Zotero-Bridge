@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['compatibility/**']
-    paths: ['src/**', 'tests/**', 'test.cjs', 'build.py', '.github/workflows/compatibility.yml']
+    paths: ['src/**', 'server/**', 'tests/**', 'test.cjs', 'build.py', '.github/workflows/compatibility.yml']
 
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
       - name: Build XPI and run offline tests
         run: |
           python3 build.py
+          python3 -m unittest discover -s tests -p "test_*.py" -v
           git diff --exit-code -- update.json
       - name: Test real installations in disposable profiles
         run: |
