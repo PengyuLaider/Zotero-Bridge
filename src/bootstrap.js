@@ -1,5 +1,16 @@
 /* Zotero Bridge. No access to passwords, general pref exports or library PDFs. */
-const { AddonManager: AM } = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+// Firefox 115 in Zotero 7 ships AddonManager as a JSM, 8+ uses an ES module.
+function addonManager() {
+  try { return ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs").AddonManager; }
+  catch (err) {
+    if (!ChromeUtils.import) throw err;
+    return ChromeUtils.import("resource://gre/modules/AddonManager.jsm").AddonManager;
+  }
+}
+const AM = addonManager();
+const hostVersion = () => String(Zotero.version || Services.appinfo?.version || "");
+const majorVersion = () => parseInt(hostVersion(),10);
+let bridgeVersion = "0.3.0";
 const SELF = "zotero-bridge@local.invalid";
 const NUT = "register02@cn.nutstore.net";
 const official = {
@@ -378,7 +389,7 @@ async function setup(send,prev) {
   const summary=send?await publish(s):await receive(s,true);
   return summary+"\n\n配对码  "+await fingerprint(s.pub)+(send?"\n请等 Zotero 上传完成，再在 Windows 配对。":"");
 }
-async function run(action) {
+async function run(action,inline=false) {
   const manual=action!=="auto";
   if (busy || stopped) {if (manual) alertUser("正在处理，请稍后重试。");return;}
   busy=true;
@@ -386,8 +397,8 @@ async function run(action) {
     const s=await readState();
     let result;
     if (action==="status") return alertUser(await status(s));
-    if (action==="test") return alertUser(await diagnose());
-    if (action==="nut") result=await nutstore();
+    if (action==="test") result=await diagnose();
+    else if (action==="nut") result=await nutstore();
     else if (action==="forget") {
       check(s.role==="get","仅接收端可以解除配对。发布端可暂停自动检查。");
       if (!ask("停止信任此发布端并恢复配对前的下载模式？已安装插件和已应用的插件偏好会保留。")) return;
@@ -410,11 +421,11 @@ async function run(action) {
     }
     if (result) {
       last=new Date().toLocaleTimeString()+"  "+result;
-      if (manual) alertUser(result);
+      if (manual && !inline) alertUser(result);
     }
   } catch(e) {
     last="未完成 · "+String(e.message||e).slice(0,260);
-    if (manual) alertUser(last);
+    if (manual && !inline) alertUser(last);
     else Zotero.debug("Zotero Bridge: "+last);
   } finally { busy=false; }
 }
@@ -450,8 +461,9 @@ function onMainWindowUnload({window}) {
   window.document.getElementById("zb-menu")?.remove();
   livePanels.get(window)?.();
 }
-async function startup({rootURI=""}={}) {
+async function startup({rootURI="",version}={}) {
   bridgeRoot=rootURI;
+  if(version) bridgeVersion=version;
   stopped=false;
   await Zotero.initializationPromise;
   if (stopped) return;

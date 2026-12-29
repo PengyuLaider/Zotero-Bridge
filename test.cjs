@@ -27,6 +27,7 @@ const Services={
   prefs:{prefHasUserValue:k=>prefs.has(k)},prompt:{confirm:()=>approval,prompt:(w,t,m,v)=>{v.value=code;return true},alert(){}}
 };
 const Zotero={
+  version:"10.0.6",
   getMainWindow:()=>null,Users:{getCurrentUserID:()=>42},Libraries:{userLibraryID:1},
   Prefs:{get:k=>prefs.get(k),set:(k,v)=>prefs.set(k,v)}, Profile:{dir:"Mac"},
   Sync:{Runner:{downloadFile:async i=>{if(!failDownload) files.set(i.key,cloud.get(i.key))}}},

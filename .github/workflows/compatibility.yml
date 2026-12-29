@@ -1,0 +1,39 @@
+name: Zotero compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['compatibility/**']
+    paths: ['src/**', 'tests/**', 'test.cjs', 'build.py', '.github/workflows/compatibility.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: macOS · Zotero ${{ matrix.version }}
+    runs-on: macos-15
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['7.0.32', '8.0.4', '9.0.3', '10.0.6', '11.0']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build XPI and run offline tests
+        run: python3 build.py
+      - name: Fetch official Zotero and check macOS signature
+        env:
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl --retry 3 --max-time 180 -fsSL "https://download.zotero.org/client/release/$VERSION/Zotero-$VERSION.dmg" -o client.dmg
+          hdiutil attach -mountpoint "$RUNNER_TEMP/volume" -nobrowse -readonly client.dmg
+          ditto "$RUNNER_TEMP/volume/Zotero.app" "$RUNNER_TEMP/Zotero.app"
+          hdiutil detach "$RUNNER_TEMP/volume"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Zotero.app"
+      - name: Test installation and package round trip in a fresh profile
+        run: python3 tests/host.py "$RUNNER_TEMP/Zotero.app/Contents/MacOS/zotero"

@@ -69,6 +69,7 @@ function openBridge(win) {
   }
   function button(parent,label,action,cls="") {
     const b=el("button",parent,cls,label);
+    b.setAttribute("data-action",action);
     b.type="button";
     b.addEventListener("click",async()=>{
       if(action==="close") return close();
@@ -77,8 +78,8 @@ function openBridge(win) {
       panel.setAttribute("aria-busy","true");
       for(const node of panel.querySelectorAll("button:not(.x)")) node.disabled=true;
       b.textContent="正在处理…";
-      try {await run(action);}
-      finally {pending=false;panel.removeAttribute("aria-busy");await draw();}
+      try {await run(action,true);}
+      finally {await draw();panel.removeAttribute("aria-busy");pending=false;}
     });
     return b;
   }
@@ -153,7 +154,7 @@ function openBridge(win) {
       button(tools,"本机自检","test");
       button(tools,addons.some(a=>a.id===NUT)?"检测坚果云":"安装坚果云","nut");
       if(s.role==="get") button(footer,"解除配对","forget","danger");
-      else el("span",footer,"sub","文库桥  0.2.0");
+      else el("span",footer,"sub","文库桥 "+bridgeVersion+" · Zotero "+hostVersion());
       panel.focus();
     }catch(e){
       if(closed) return;
