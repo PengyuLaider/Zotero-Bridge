@@ -26,8 +26,10 @@ payload['bootstrap.js'] += b'\n' + (src / 'settings.js').read_bytes() + b'\n' + 
 subprocess.run(['node','--check'], input=payload['bootstrap.js'], check=True)
 with zipfile.ZipFile(out, 'w') as z:
     for name in names:
-        z.writestr(zipfile.ZipInfo(name, (2026, 12, 14, 0, 0, 0)),
-                   payload[name], compress_type=zipfile.ZIP_DEFLATED)
+        entry_info = zipfile.ZipInfo(name, (2026, 12, 14, 0, 0, 0))
+        # Match the macOS artifact byte-for-byte when building on Windows.
+        entry_info.create_system = 3
+        z.writestr(entry_info, payload[name], compress_type=zipfile.ZIP_DEFLATED)
 with zipfile.ZipFile(out) as z:
     assert z.testzip() is None and z.namelist() == names
     assert all(z.read(n) == payload[n] for n in names)

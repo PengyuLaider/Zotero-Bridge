@@ -19,7 +19,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Build XPI and run offline tests
-        run: python3 build.py
+        run: |
+          python3 build.py
+          git diff --exit-code -- update.json
       - name: Test real installations in disposable profiles
         run: |
           set -eu

@@ -5,7 +5,7 @@
         {
           "version": "0.3.0",
           "update_link": "https://github.com/PengyuLaider/Zotero-Bridge/releases/download/v0.3.0/Zotero-Bridge-0.3.0.xpi",
-          "update_hash": "sha512:a64293c233b5a8fa284dbad56b0c5db373c76448d85bc7c07504bfd75f6813f655357dc111d0be8a2ca5a99946c4fe2ed3d0afd9ddc86607883371faf6944444",
+          "update_hash": "sha512:f43820bb3b7eea70e10baef5e137c4aca13e5c8010c1e6d4d92b10d6ba7a6b3636090892e3b987c031ef0482135c92c47660476235daf138a07ed15ae7ca7ddf",
           "applications": {
             "zotero": {
               "strict_min_version": "7.0",

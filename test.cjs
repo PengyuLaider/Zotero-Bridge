@@ -46,7 +46,7 @@ const Zotero={
 const b=vm.runInNewContext(fs.readFileSync(path.join(root,"src/bootstrap.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/settings.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/panel.js"),"utf8")+
-  "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge})",
+  "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge,intervalMinutes,updateSelection,inspectPlan,exclusions})",
   {ChromeUtils:{importESModule:()=>({AddonManager:AM})},Zotero,Services,PathUtils:{join:path.join,tempDir:"tmp"},
     Components:{interfaces:{}},IOUtils,crypto,TextEncoder,TextDecoder,atob,btoa,Uint8Array,
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},fetch:async()=>{net=true;throw Error("Unexpected fetch")}});
@@ -123,6 +123,24 @@ async function main() {
   const tamper=text.replace(/\.([a-zA-Z0-9+/=]+)<\/p>$/,(_,s)=>"."+(s[0]==="A"?"B":"A")+s.slice(1)+"</p>");
   await assert.rejects(b.verify(tamper,source.pub,"42"));
   const p=data.packages[0];
+  assert.equal(b.intervalMinutes(),5);
+  prefs.set("bridge.interval","15"); assert.equal(b.intervalMinutes(),15);
+  prefs.set("bridge.interval","0"); assert.equal(b.intervalMinutes(),5);
+  Zotero.version="11.0";
+  const nut=b.official;
+  assert.equal(b.plan([nut],[]).todo.length,0);
+  assert.equal(b.plan([{...nut,version:"3.0"}],[]).todo.length,1);
+  Zotero.version="10.0.6";
+  assert.equal(b.plan([nut],[]).todo.length,1);
+  prefs.set("bridge.includeNutstore",false);
+  assert.equal(b.plan([nut],[]).todo.length,0);
+  prefs.delete("bridge.includeNutstore");
+  b.updateSelection(p.id,false);
+  assert(b.exclusions().has(p.id));
+  assert.equal(b.plan([p],[]).todo.length,0);
+  assert.throws(()=>b.updateSelection(b.SELF,false));
+  b.updateSelection(p.id,true);
+  assert.equal(b.plan([p],[]).todo.length,1);
   for(const a of [{...p,isActive:true},{...p,version:"99.0",isActive:true},{...p,version:"0",isActive:false}])
     assert.equal(b.plan([p],[a]).todo.length,0);
   await assert.rejects(b.installBytes(p,Buffer.from("tampered")));
@@ -144,6 +162,22 @@ async function main() {
   Zotero.Profile.dir="Win";installed.pop();prefs.set(good,true);
   await b.receive(target,false);assert.equal(installed.length,n+1);
   assert.equal(prefs.get(good),false);assert.equal((await b.readState()).rev,2);
+  const verified=await b.inspectPlan(await b.readState(),installed);
+  assert.equal(verified.rev,2);assert.equal(verified.rows.length,n+1);
+  prefs.set("bridge.syncPreferences",false);
+  prefs.set(good,true);
+  await b.receive(await b.readState(),true);
+  assert.equal(prefs.get(good),true);
+  prefs.set("bridge.syncPreferences",true);
+  await b.receive(await b.readState(),false);
+  assert.equal(prefs.get(good),false);
+  const before=installed.pop();
+  b.updateSelection(before.id,false);
+  await b.receive(await b.readState(),true);
+  assert.equal(installed.length,n);
+  b.updateSelection(before.id,true);
+  await b.receive(await b.readState(),false);
+  assert.equal(installed.length,n+1);
   Zotero.getMainWindows=()=>[];
   await b.startup();
   await checkPanel("解除配对");
@@ -157,6 +191,6 @@ async function main() {
   assert.equal(prefs.get(b.MODE),"on-sync");
   b.shutdown();
   assert.equal(net,false);
-  console.log("PASS: pairing, signature, hash, ID, account, replay, download retry, filters, device modes, incremental sync");
+  console.log("PASS: pairing, signature, hash, ID, account, replay, retry, device modes, incremental sync, Nutstore compatibility, selection, preferences, signed preview and panel");
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
