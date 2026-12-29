@@ -1,7 +1,7 @@
 ![文库桥 Zotero Bridge · 让多端设备共用一套 Zotero 插件与文献译文](docs/cover.png)
 
 <p align="center">
-  <a href="https://github.com/PengyuLaider/Zotero-Bridge/releases/download/v0.4.0/Zotero-Bridge-0.4.0.xpi"><b>下载文库桥 0.4.0 · .xpi</b></a>
+  <a href="https://github.com/PengyuLaider/Zotero-Bridge/releases/download/v0.5.0/Zotero-Bridge-0.5.0.xpi"><b>下载文库桥 0.5.0 · .xpi</b></a>
   &nbsp; · &nbsp; <a href="使用说明.md">安装与全端同步说明</a>
   &nbsp; · &nbsp; <a href="server/README.md">Mac 主主机自建 WebDAV</a>
   &nbsp; · &nbsp; <a href="https://github.com/PengyuLaider/Zotero-Bridge/releases">版本记录</a>
@@ -27,7 +27,14 @@
 | **iPad / iPhone** | [Zotero 官方 iOS App](https://www.zotero.org/support/mobile)，同一账号 + HTTPS WebDAV | 条目、标签、笔记、双向 PDF 批注、以及所有已入库的原文与 AI4Paper 双语/汉英翻译版 PDF（移动端不运行桌面 XPI） |
 | **Android 手机/平板** | [Zotero 官方 Android App](https://www.zotero.org/support/mobile)，同一账号 + WebDAV | 与 iOS 相同，原生查看原文 PDF、AI4Paper 翻译版 PDF 与批注 |
 
-## 0.4.0 新增核心功能
+## 0.5.0 新增：插件内「全端一键直连」
+
+- **内置零空间 Mac WebDAV 服务端**：`webdav_host.py` 直接内嵌在 `.xpi` 安装包中。在 Mac 文库桥的 **「全端直连」** 页签点击 **「一键启动主主机 WebDAV」**，即可自动释放服务端、生成 `0600` 强密码、注册 macOS 开机自启常驻服务（直出 `~/Zotero/storage`，额外磁盘占用仅几 MB），并自动配置好 Mac 本机 WebDAV。
+- **一键开启 Tailscale HTTPS**：自动检测 Tailscale 内网 IP 与 `*.ts.net` 域名，一键配置 `tailscale serve --bg 8765` 供 iPad / iPhone / Android / Windows 全球直连。
+- **Windows 端「一键接入码」**：在 Mac 点击「复制 Windows 一键接入码」（仅本机剪贴板传递，绝不上传至 Zotero 云端），在 Windows 文库桥面板粘贴即可免手动填地址和密码，自动验证 WebDAV 并同步全部原文 PDF 与 AI4Paper 双语/汉英译文。
+- **iPad / iPhone / Android 一键复制配置**：点击「复制移动端配置」，配合苹果通用剪贴板直接粘贴到手机/iPad 官方 Zotero App。
+
+## 0.4.0 核心能力（已完整保留）
 
 1. **「文献与翻译」体检与进度条面板**
    - 实时统计个人文库 **全端可同步 PDF 率** 与 **AI4Paper 双语 / 汉英翻译版同步率**，以进度条直观呈现。

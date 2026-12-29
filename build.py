@@ -18,15 +18,17 @@ if not app.get('update_url') or app['update_url'] != 'https://raw.githubusercont
 if (app['strict_min_version'], app['strict_max_version']) != ('7.0', '11.*'):
     raise ValueError('Run the host compatibility matrix before changing support')
 ET.fromstring('<root xmlns:html="http://www.w3.org/1999/xhtml">' + (src / 'preferences.xhtml').read_text(encoding='utf8') + '</root>')
-for script in ('bootstrap.js', 'library.js', 'panel.js', 'prefs.js', 'settings.js'):
+for script in ('bootstrap.js', 'hostshare.js', 'library.js', 'panel.js', 'prefs.js', 'settings.js'):
     subprocess.run([node_bin, '--check', 'src/' + script], cwd=root, check=True)
 subprocess.run([node_bin, 'test.cjs'], cwd=root, check=True)
 out = root / ('Zotero-Bridge-' + meta['version'] + '.xpi')
-names = ['manifest.json', 'bootstrap.js', 'icon.svg', 'icon-48.png', 'icon-96.png', 'preferences.xhtml', 'prefs.js']
-payload = {n: (src / n).read_bytes() for n in names}
+names = ['manifest.json', 'bootstrap.js', 'icon.svg', 'icon-48.png', 'icon-96.png', 'preferences.xhtml', 'prefs.js', 'webdav_host.py']
+payload = {n: (src / n).read_bytes() for n in names if n != 'webdav_host.py'}
+payload['webdav_host.py'] = (root / 'server' / 'webdav_host.py').read_bytes()
 payload['bootstrap.js'] += (
     b'\n' + (src / 'settings.js').read_bytes() +
     b'\n' + (src / 'library.js').read_bytes() +
+    b'\n' + (src / 'hostshare.js').read_bytes() +
     b'\n' + (src / 'panel.js').read_bytes()
 )
 subprocess.run([node_bin, '--check'], input=payload['bootstrap.js'], check=True)

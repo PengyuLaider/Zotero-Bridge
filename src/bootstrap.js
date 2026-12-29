@@ -10,7 +10,7 @@ function addonManager() {
 const AM = addonManager();
 const hostVersion = () => String(Zotero.version || Services.appinfo?.version || "");
 const majorVersion = () => parseInt(hostVersion(),10);
-let bridgeVersion = "0.4.0";
+let bridgeVersion = "0.5.0";
 const SELF = "zotero-bridge@local.invalid";
 const NUT = "register02@cn.nutstore.net";
 const official = {
@@ -412,6 +412,17 @@ async function run(action,inline=false,onProgress=null) {
     else if (action==="verify-dav") result=(await verifyWebDAVConnection()).message;
     else if (action==="sync-now") result=await triggerZoteroSync();
     else if (action==="fix-attanger") result=fixAttangerWorkMode();
+    else if (action==="host-start") result=await startMacWebDAVHost();
+    else if (action==="host-stop") result=await stopMacWebDAVHost();
+    else if (action==="host-https") result=await enableTailscaleHTTPS();
+    else if (action==="copy-win-token") result=await copyHostConnectToken();
+    else if (action==="copy-mobile") result=await copyMobileConfigSummary();
+    else if (action==="connect-host") {
+      const code={value:""};
+      if (!Services.prompt.prompt(Zotero.getMainWindow(),TITLE,
+        "请粘贴 Mac 主主机面板点击「复制 Windows 一键接入码」获得的连接码（以 ZBHOST1. 开头）：",code,null,{})) return;
+      result=await applyHostConnectToken(code.value);
+    }
     else if (action==="convert-ai4p" || action==="convert-batch" || action==="convert-all") {
       const mode=action==="convert-ai4p"?"ai4paper":action==="convert-batch"?"batch":"all";
       const label=mode==="ai4paper"?"仅转换 AI4Paper 双语/汉英翻译版 PDF":mode==="batch"?"按单批体积上限分批转换外链 PDF":"转换全部本地外链 PDF";
@@ -471,6 +482,7 @@ function attach(win) {
   popup.appendChild(d.createXULElement("menuseparator"));
   for (const [action,label] of [
     ["status","状态与配对码"],["test","本机自检（不上传）"],["verify-dav","深度验证 WebDAV 连接"],
+    ...(isMacOS()?[["host-start","一键启动 Mac 主主机 WebDAV"],["host-https","一键开启 Tailscale HTTPS"]]:[["connect-host","一键接入 Mac 主主机…"]]),
     ["nut","检测并安装坚果云插件…"],
     ["send","设为发布端 · Mac 全量下载…"],["get","配对接收端 · Windows 按需下载…"],
     ["now","立即检查插件同步"],["sync-now","触发 Zotero 文库与附件同步"],

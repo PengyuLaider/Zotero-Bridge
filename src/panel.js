@@ -88,7 +88,7 @@ function openBridge(win) {
   panel.setAttribute("aria-label","文库桥同步面板");
   panel.tabIndex=-1;
   let closed=false, query="", pending=false, serial=0, cachedLast=last;
-  let view="local", libFilter="linked", cachedAudit=null, liveProg=null, confirmAction=null;
+  let view="local", libFilter="linked", cachedAudit=null, cachedHost=null, liveProg=null, confirmAction=null, tokenInputVal="";
 
   function close(){
     closed=true;
@@ -117,15 +117,35 @@ function openBridge(win) {
       if (["local","preview","select","library","devices"].includes(action)) {
         view=action; query="";
         if (action==="library") cachedAudit=null;
+        if (action==="devices") { cachedAudit=null; cachedHost=null; }
         return draw();
       }
       if (action==="refresh-audit") {
-        cachedAudit=null; confirmAction=null;
+        cachedAudit=null; cachedHost=null; confirmAction=null;
         return draw();
       }
       if (action==="cancel-confirm") {
         confirmAction=null;
         return draw();
+      }
+      if (action==="apply-host-token") {
+        pending=true;
+        panel.setAttribute("aria-busy","true");
+        for(const node of panel.querySelectorAll("button:not(.x)")) node.disabled=true;
+        b.textContent="正在接入…";
+        try {
+          const msg=await applyHostConnectToken(tokenInputVal);
+          last=new Date().toLocaleTimeString()+"  "+msg;
+          tokenInputVal="";
+          cachedAudit=null; cachedHost=null;
+        } catch(e) {
+          last="未完成 · "+safe(e.message||e);
+        } finally {
+          await draw();
+          panel.removeAttribute("aria-busy");
+          pending=false;
+        }
+        return;
       }
       if (["convert-ai4p","convert-batch","convert-all"].includes(action) && confirmAction!==action) {
         confirmAction=action;
@@ -148,7 +168,9 @@ function openBridge(win) {
             bar.textContent=`正在安全入库 ${prog.current}/${prog.total} (${pct}%) · ${prog.title}`;
           }
         });
-        if(["convert-ai4p","convert-batch","convert-all","fix-attanger","sync-now"].includes(actualAction)) cachedAudit=null;
+        if(["convert-ai4p","convert-batch","convert-all","fix-attanger","sync-now","host-start","host-stop","host-https","connect-host"].includes(actualAction)) {
+          cachedAudit=null; cachedHost=null;
+        }
       } finally {
         liveProg=null;
         await draw();
@@ -178,7 +200,7 @@ function openBridge(win) {
       const readyNow=active && !s.paused && !s.retry && !issue && !last.startsWith("未完成");
       const skip=exclusions();
       if (view==="preview" && s.role!=="get") view="local";
-      let preview, error, audit=cachedAudit;
+      let preview, error, audit=cachedAudit, hostInfo=cachedHost;
       if(view==="preview"){
         try {preview=await inspectPlan(s,addons);}
         catch(e){error=safe(e.message||e);}
@@ -186,6 +208,10 @@ function openBridge(win) {
       if((view==="library" || view==="devices") && !audit){
         try { audit=cachedAudit=await auditLibrary(); }
         catch(e){ error=safe(e.message||e); }
+      }
+      if(view==="devices" && !hostInfo){
+        try { hostInfo=cachedHost=await getHostShareStatus(); }
+        catch(e){ hostInfo=null; }
       }
       if(closed || count!==serial) return;
       panel.replaceChildren();
@@ -238,7 +264,7 @@ function openBridge(win) {
         ["select","同步范围"],
         ["preview","接收预览"],
         ["library","文献与翻译"],
-        ["devices","全端指引"]
+        ["devices","全端直连"]
       ]) {
         if(action==="preview" && s.role!=="get")continue;
         const tab=button(choices,label,action);
@@ -357,9 +383,47 @@ function openBridge(win) {
           search.addEventListener("input",()=>{query=search.value;drawLibList();});
         }
       } else if (view==="devices") {
-        heading.textContent="4 类终端";
+        heading.textContent="全端一键直连";
         const wd=audit?.stats?.webdav || getWebDAVHostDisplay();
         const st=audit?.stats;
+        const hi=hostInfo || {isMac:isMacOS(),running:false,hasPassword:false,username:HOST_USER,httpHost:"",httpsHost:"",tailscale:{installed:false,online:false,httpsReady:false,peers:0}};
+
+        // One-click host control block (Mac) OR one-click connect block (Windows/other)
+        const hub=el("div",panel,"prog-wrap");
+        if (hi.isMac) {
+          const ts=hi.tailscale || {};
+          const headLine=el("div",hub,"prog-head");
+          el("span",headLine,"","Mac 主主机零空间 WebDAV 服务");
+          el("span",headLine,hi.running?"badge":"state bad",hi.running?"● 运行中（开机自启 · 仅占几 MB）":"○ 未启动");
+          el("div",hub,"tip",
+            `Tailscale：${ts.online?`在线 (${ts.ip||"已连"} · ${ts.peers} 台设备)`:ts.installed?"已安装未上线":"未检测到"}  ·  `+
+            `iOS/iPadOS HTTPS：${ts.httpsReady?`已就绪 (${ts.dnsName})`:"待开启（点下方一键开启）"}`
+          );
+          const hAct=el("div",hub,"lib-actions");
+          button(hAct,hi.running?"校准 / 重启 WebDAV":"一键启动主主机 WebDAV","host-start","primary");
+          button(hAct,ts.httpsReady?"刷新 HTTPS 状态":"一键开启 Tailscale HTTPS","host-https");
+          if (hi.running) {
+            button(hAct,"复制 Windows 一键接入码","copy-win-token");
+            button(hAct,"复制移动端配置 (iPad/手机)","copy-mobile");
+            button(hAct,"停止服务","host-stop","danger");
+          }
+          button(hAct,"刷新状态","refresh-audit");
+        } else {
+          const headLine=el("div",hub,"prog-head");
+          el("span",headLine,"","一键接入 Mac 主主机（自动配置 WebDAV 并同步全部原文与译文）");
+          el("span",headLine,"badge","Windows / 接收端");
+          el("div",hub,"tip","在 Mac 文库桥的「全端直连」点击「复制 Windows 一键接入码」，粘贴到下方即可免手动填写地址和密码。");
+          const joinRow=el("div",hub,"actions");
+          const tokInput=el("input",joinRow);
+          tokInput.type="text";
+          tokInput.style.flex="1";
+          tokInput.placeholder="粘贴 ZBHOST1. 开头的连接码";
+          tokInput.value=tokenInputVal;
+          tokInput.setAttribute("aria-label","Mac 主主机一键接入码");
+          tokInput.addEventListener("input",()=>{tokenInputVal=tokInput.value;});
+          button(joinRow,"一键接入并同步","apply-host-token","primary");
+        }
+
         const cards=el("div",panel,"cards");
         function card(title,tag,lines){
           const c=el("div",cards,"card");
@@ -370,28 +434,30 @@ function openBridge(win) {
             el(isCode?"code":"span",p,"",v);
           }
         }
+        const winAddr=hi.tailscale?.httpsReady && hi.httpsHost ? `HTTPS · ${hi.httpsHost}` : (hi.httpHost ? `HTTP · ${hi.httpHost}` : wd.display);
+        const iosAddr=hi.tailscale?.httpsReady && hi.httpsHost ? `HTTPS · ${hi.httpsHost}` : (hi.httpsHost ? `开启 Serve 后填 HTTPS · ${hi.httpsHost}` : "需 HTTPS（Tailscale Serve 或坚果云）");
         card("Mac 主主机","发布端",[
           ["角色","全量保留 PDF 与 AI4Paper 双语/汉英译文，发布签名插件清单"],
-          ["WebDAV",wd.display,true],
+          ["本机 WebDAV",wd.display,true],
           ["入库进度",st?`${st.storedPDFs}/${st.totalPDFs} 份 PDF 可同步 (${st.syncablePct}%)`:"切到「文献与翻译」查看"]
         ]);
         card("Windows 电脑","接收端",[
-          ["插件同步","安装同一份 Zotero-Bridge XPI，输入 16 位配对码自动补齐插件与偏好"],
-          ["附件模式","按需下载，使用同一 Zotero 账号与同一 WebDAV 地址"],
-          ["译文查看","打开论文条目即可同时看到原文 PDF 与 AI4Paper 双语/汉英子附件"]
+          ["一键接入","安装同一份 XPI，粘贴 Mac 接入码自动配 WebDAV + 输入 16 位配对码同步插件"],
+          ["直连地址",winAddr,true],
+          ["用户名",hi.username,true]
         ]);
         card("iPad / iPhone","官方 Zotero App",[
-          ["安装方式","App Store 安装官方 Zotero（移动端不运行桌面 XPI）"],
-          ["WebDAV 要求",wd.isHTTPS?"已满足 HTTPS，填同一地址与应用密码即可":"⚠️ 必须使用 HTTPS（坚果云或 Mac + Tailscale HTTPS）"],
-          ["同步内容","条目、标签、笔记、高亮批注、以及全部已入库原文与 AI4Paper 翻译版 PDF"]
+          ["安装方式","App Store 安装官方 Zotero（登录同一 Zotero 账号 + 开启 Tailscale）"],
+          ["HTTPS 地址",iosAddr,true],
+          ["快捷填入","在 Mac 点「复制移动端配置」，用苹果通用剪贴板直接粘贴到手机/iPad"]
         ]);
         card("Android 手机/平板","官方 Zotero App",[
-          ["安装方式","安装官方 Zotero Android App，登录同一 Zotero 账号"],
-          ["WebDAV 配置","个人文库附件同步选择 WebDAV，地址与桌面端保持完全一致"],
-          ["摆脱 1GB 限流","大库建议运行仓库 server/webdav_host.py + Tailscale 让全端直连 Mac"]
+          ["安装方式","安装官方 Zotero Android App，登录同一账号并开启 Tailscale"],
+          ["直连地址",winAddr,true],
+          ["同步内容","全部已入库原文 PDF、AI4Paper 双语/汉英翻译版与双向批注"]
         ]);
         const devAct=el("div",panel,"lib-actions");
-        button(devAct,"深度验证 WebDAV","verify-dav","primary");
+        button(devAct,"深度验证 WebDAV","verify-dav");
         button(devAct,"立即同步文库","sync-now");
         button(devAct,"去处理外链 PDF","library");
       } else {

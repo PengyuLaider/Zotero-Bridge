@@ -94,7 +94,12 @@ async function probe(){
       "Library progress bar did not reach 100%");
     report.realAI4PaperConvert=true;
     button("devices").click();
-    await until(()=>pane().textContent.includes("iPad / iPhone"),"No multi-device guide tab");
+    await until(()=>pane().textContent.includes("iPad / iPhone") && pane().textContent.includes("全端一键直连"),"No multi-device host share tab");
+    if (Services.appinfo.OS === "Darwin") {
+      await until(()=>button("host-start") && button("host-https"),"Missing Mac one-click host controls");
+    } else {
+      await until(()=>button("apply-host-token"),"Missing Windows one-click connect control");
+    }
     report.devicesTab=true;
     button("local").click();
     await until(()=>!pane().querySelector(".row .check"),"Panel not reset");

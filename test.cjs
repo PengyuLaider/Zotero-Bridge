@@ -3,7 +3,7 @@ const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("nod
 const {webcrypto:crypto, randomUUID}=require("node:crypto");
 const root=__dirname;
 let installed=[], approval=true, code="", net=false, failDownload=false, badMetadata=false;
-let webdavCheckError=null;
+let webdavCheckError=null, savedWebDAVPass="", mockOS="WINNT";
 const files=new Map(), cloud=new Map(), collections=[], prefs=new Map(), metadata=new Map();
 const libraryItems=[], groupItems=[];
 let nextItemId=100;
@@ -29,6 +29,7 @@ const IOUtils={
   exists:async p=>files.has(p),readUTF8:async p=>files.get(p),writeUTF8:async(p,v)=>files.set(p,v)
 };
 const Services={
+  appinfo:{OS:"WINNT"},
   io:{newURI:s=>({QueryInterface:()=>({file:{path:s.slice(5)}})})}, uuid:{generateUUID:()=>"{"+randomUUID()+"}"},
   vc:{compare:(a,b)=>a.localeCompare(b,"en",{numeric:true})},
   prefs:{prefHasUserValue:k=>prefs.has(k)},prompt:{confirm:()=>approval,prompt:(w,t,m,v)=>{v.value=code;return true},alert(){}}
@@ -75,6 +76,7 @@ const Zotero={
       },
       Mode:{
         WebDAV:function(){
+          this.setPassword=async p=>{ savedWebDAVPass=p; };
           this.checkServer=async()=>{
             if(webdavCheckError) throw webdavCheckError;
             return true;
@@ -132,9 +134,10 @@ const b=vm.runInNewContext(
   fs.readFileSync(path.join(root,"src/bootstrap.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/settings.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/library.js"),"utf8")+
+  "\n"+fs.readFileSync(path.join(root,"src/hostshare.js"),"utf8")+
   "\n"+fs.readFileSync(path.join(root,"src/panel.js"),"utf8")+
-  "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge,intervalMinutes,updateSelection,inspectPlan,exclusions,classifyAttachment,auditLibrary,convertLinkedToStored,verifyWebDAVConnection,fixAttangerWorkMode,pruneOldPackages,formatSize})",
-  {ChromeUtils:{importESModule:()=>({AddonManager:AM})},Zotero,Services,PathUtils:{join:path.join,tempDir:"tmp"},
+  "\n;({identity,fingerprint,verify,seal,setup,publish,receive,readState,sha,scan,plan,run,nutstore,installBytes,official,MODE,SELF,startup,shutdown,diagnose,openBridge,intervalMinutes,updateSelection,inspectPlan,exclusions,classifyAttachment,auditLibrary,convertLinkedToStored,verifyWebDAVConnection,fixAttangerWorkMode,pruneOldPackages,formatSize,encodeHostConnectToken,decodeHostConnectToken,applyHostConnectToken,buildLaunchAgentPlist})",
+  {ChromeUtils:{importESModule:()=>({AddonManager:AM})},Zotero,Services,PathUtils:{join:path.join,parent:path.dirname,tempDir:"tmp"},
     Components:{interfaces:{}},IOUtils,crypto,TextEncoder,TextDecoder,atob,btoa,Uint8Array,
     setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},fetch:async()=>{net=true;throw Error("Unexpected fetch")}});
 
@@ -281,6 +284,26 @@ async function testLibraryAndAI4Paper() {
   webdavCheckError=Object.assign(new Error("HTTP 507"),{status:507});
   assert.match((await b.verifyWebDAVConnection()).message,/空间或月流量/);
   webdavCheckError=null;
+
+  // 8. One-click host share token & Windows quick-connect + LaunchAgent plist
+  const plist=b.buildLaunchAgentPlist("/Users/mac/Zotero-Bridge-WebDAV/webdav_host.py","/Users/mac/Zotero-Bridge-WebDAV","/Users/mac/Zotero/storage","/Users/mac/Zotero-Bridge-WebDAV/.webdav_pass");
+  assert(plist.includes("--zotero-storage") && plist.includes("--password-file") && plist.includes("com.pengyulaider.zotero-bridge-webdav"));
+  const httpsTok=b.encodeHostConnectToken({v:1,user:"zotero",pass:"p@ss123",httpsHost:"mac.ts.net",httpHost:"100.1.2.3:8765"});
+  assert(httpsTok.startsWith("ZBHOST1."));
+  assert.equal(b.decodeHostConnectToken(httpsTok).httpsHost,"mac.ts.net");
+  assert.throws(()=>b.decodeHostConnectToken("BAD_TOKEN"));
+  const connRes=await b.applyHostConnectToken(httpsTok);
+  assert.match(connRes,/https:\/\/mac\.ts\.net/);
+  assert.equal(prefs.get("sync.storage.scheme"),"https");
+  assert.equal(prefs.get("sync.storage.url"),"mac.ts.net");
+  assert.equal(savedWebDAVPass,"p@ss123");
+  assert.equal(prefs.get(b.MODE),"on-demand");
+
+  const httpTok=b.encodeHostConnectToken({v:1,user:"zotero",pass:"p@ss456",httpsHost:"",httpHost:"100.1.2.3:8765"});
+  await b.applyHostConnectToken(httpTok);
+  assert.equal(prefs.get("sync.storage.scheme"),"http");
+  assert.equal(prefs.get("sync.storage.url"),"100.1.2.3:8765");
+  assert.equal(savedWebDAVPass,"p@ss456");
 }
 
 async function main() {
@@ -415,6 +438,6 @@ async function main() {
   assert.equal(prefs.get(b.MODE),"on-sync");
   b.shutdown();
   assert.equal(net,false);
-  console.log("PASS: v0.4.0 plugin sync, AI4Paper & library audit, safe conversion, batch quota, WebDAV probe, pruning and UI panel");
+  console.log("PASS: v0.5.0 plugin sync, AI4Paper & library audit, safe conversion, one-click host share, quick-connect, WebDAV probe and UI panel");
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
